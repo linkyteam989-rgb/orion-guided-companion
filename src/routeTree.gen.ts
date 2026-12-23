@@ -10,33 +10,127 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiPublicAgentStepRouteImport } from './routes/api/public/agent-step'
+import { Route as ApiPublicConverseRouteImport } from './routes/api/public/converse'
+import { Route as ApiPublicKnowledgeRouteImport } from './routes/api/public/knowledge'
+import { Route as ApiPublicMeRouteImport } from './routes/api/public/me'
+import { Route as ApiPublicTaskContextRouteImport } from './routes/api/public/task-context'
+import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
+import { Route as ApiPublicKnowledgeIdRouteImport } from './routes/api/public/knowledge.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicAgentStepRoute = ApiPublicAgentStepRouteImport.update({
+  id: '/api/public/agent-step',
+  path: '/api/public/agent-step',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicConverseRoute = ApiPublicConverseRouteImport.update({
+  id: '/api/public/converse',
+  path: '/api/public/converse',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicKnowledgeRoute = ApiPublicKnowledgeRouteImport.update({
+  id: '/api/public/knowledge',
+  path: '/api/public/knowledge',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMeRoute = ApiPublicMeRouteImport.update({
+  id: '/api/public/me',
+  path: '/api/public/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicTaskContextRoute = ApiPublicTaskContextRouteImport.update({
+  id: '/api/public/task-context',
+  path: '/api/public/task-context',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicVersionRoute = ApiPublicVersionRouteImport.update({
+  id: '/api/public/version',
+  path: '/api/public/version',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicKnowledgeIdRoute = ApiPublicKnowledgeIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiPublicKnowledgeRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/public/agent-step': typeof ApiPublicAgentStepRoute
+  '/api/public/converse': typeof ApiPublicConverseRoute
+  '/api/public/knowledge': typeof ApiPublicKnowledgeRouteWithChildren
+  '/api/public/me': typeof ApiPublicMeRoute
+  '/api/public/task-context': typeof ApiPublicTaskContextRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/knowledge/$id': typeof ApiPublicKnowledgeIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/public/agent-step': typeof ApiPublicAgentStepRoute
+  '/api/public/converse': typeof ApiPublicConverseRoute
+  '/api/public/knowledge': typeof ApiPublicKnowledgeRouteWithChildren
+  '/api/public/me': typeof ApiPublicMeRoute
+  '/api/public/task-context': typeof ApiPublicTaskContextRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/knowledge/$id': typeof ApiPublicKnowledgeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/public/agent-step': typeof ApiPublicAgentStepRoute
+  '/api/public/converse': typeof ApiPublicConverseRoute
+  '/api/public/knowledge': typeof ApiPublicKnowledgeRouteWithChildren
+  '/api/public/me': typeof ApiPublicMeRoute
+  '/api/public/task-context': typeof ApiPublicTaskContextRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/knowledge/$id': typeof ApiPublicKnowledgeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/api/public/agent-step'
+    | '/api/public/converse'
+    | '/api/public/knowledge'
+    | '/api/public/me'
+    | '/api/public/task-context'
+    | '/api/public/version'
+    | '/api/public/knowledge/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/api/public/agent-step'
+    | '/api/public/converse'
+    | '/api/public/knowledge'
+    | '/api/public/me'
+    | '/api/public/task-context'
+    | '/api/public/version'
+    | '/api/public/knowledge/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/public/agent-step'
+    | '/api/public/converse'
+    | '/api/public/knowledge'
+    | '/api/public/me'
+    | '/api/public/task-context'
+    | '/api/public/version'
+    | '/api/public/knowledge/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiPublicAgentStepRoute: typeof ApiPublicAgentStepRoute
+  ApiPublicConverseRoute: typeof ApiPublicConverseRoute
+  ApiPublicKnowledgeRoute: typeof ApiPublicKnowledgeRouteWithChildren
+  ApiPublicMeRoute: typeof ApiPublicMeRoute
+  ApiPublicTaskContextRoute: typeof ApiPublicTaskContextRoute
+  ApiPublicVersionRoute: typeof ApiPublicVersionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +142,77 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/agent-step': {
+      id: '/api/public/agent-step'
+      path: '/api/public/agent-step'
+      fullPath: '/api/public/agent-step'
+      preLoaderRoute: typeof ApiPublicAgentStepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/converse': {
+      id: '/api/public/converse'
+      path: '/api/public/converse'
+      fullPath: '/api/public/converse'
+      preLoaderRoute: typeof ApiPublicConverseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/knowledge': {
+      id: '/api/public/knowledge'
+      path: '/api/public/knowledge'
+      fullPath: '/api/public/knowledge'
+      preLoaderRoute: typeof ApiPublicKnowledgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/me': {
+      id: '/api/public/me'
+      path: '/api/public/me'
+      fullPath: '/api/public/me'
+      preLoaderRoute: typeof ApiPublicMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/task-context': {
+      id: '/api/public/task-context'
+      path: '/api/public/task-context'
+      fullPath: '/api/public/task-context'
+      preLoaderRoute: typeof ApiPublicTaskContextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/version': {
+      id: '/api/public/version'
+      path: '/api/public/version'
+      fullPath: '/api/public/version'
+      preLoaderRoute: typeof ApiPublicVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/knowledge/$id': {
+      id: '/api/public/knowledge/$id'
+      path: '/$id'
+      fullPath: '/api/public/knowledge/$id'
+      preLoaderRoute: typeof ApiPublicKnowledgeIdRouteImport
+      parentRoute: typeof ApiPublicKnowledgeRoute
+    }
   }
 }
 
+interface ApiPublicKnowledgeRouteChildren {
+  ApiPublicKnowledgeIdRoute: typeof ApiPublicKnowledgeIdRoute
+}
+
+const ApiPublicKnowledgeRouteChildren: ApiPublicKnowledgeRouteChildren = {
+  ApiPublicKnowledgeIdRoute: ApiPublicKnowledgeIdRoute,
+}
+
+const ApiPublicKnowledgeRouteWithChildren =
+  ApiPublicKnowledgeRoute._addFileChildren(ApiPublicKnowledgeRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiPublicAgentStepRoute: ApiPublicAgentStepRoute,
+  ApiPublicConverseRoute: ApiPublicConverseRoute,
+  ApiPublicKnowledgeRoute: ApiPublicKnowledgeRouteWithChildren,
+  ApiPublicMeRoute: ApiPublicMeRoute,
+  ApiPublicTaskContextRoute: ApiPublicTaskContextRoute,
+  ApiPublicVersionRoute: ApiPublicVersionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

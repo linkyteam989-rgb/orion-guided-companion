@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "Untitled",
+    "name": "Orión Infinity",
     "slug": "p9fd7af8bc90648f9adcc0e9b91a83c54",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "scheme": "p9fd7af8bc90648f9adcc0e9b91a83c54",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -27,7 +31,11 @@
       "expo-font"
     ],
     "android": {
-      "package": "app.p9fd7af8bc90648f9adcc0e9b91a83c54"
+      "package": "app.p9fd7af8bc90648f9adcc0e9b91a83c54",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#06040b"
+      }
     }
   }
 }

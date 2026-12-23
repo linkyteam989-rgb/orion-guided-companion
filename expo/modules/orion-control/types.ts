@@ -1,0 +1,50 @@
+export interface ScreenNode {
+  id: number;
+  role: string;
+  text: string;
+  desc: string;
+  bounds: number[];
+  clickable: boolean;
+  editable: boolean;
+  focused: boolean;
+  scrollable: boolean;
+  checked: boolean;
+  enabled: boolean;
+}
+
+export interface ScreenState {
+  app: string;
+  width: number;
+  height: number;
+  keyboardVisible: boolean;
+  focusedNode: number | null;
+  nodes: ScreenNode[];
+  screenshot: string | null;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface Subscription {
+  remove(): void;
+}
+
+export interface OrionControlModule {
+  isServiceEnabled(): boolean;
+  openAccessibilitySettings(): void;
+  getScreen(withScreenshot: boolean): Promise<ScreenState>;
+  perform(action: Record<string, unknown>): Promise<ActionResult>;
+  sleep(ms: number): Promise<void>;
+  waitForChange(timeoutMs: number, text: string | null): Promise<boolean>;
+  settle(quietMs: number, maxMs: number): Promise<void>;
+  startSession(voice: boolean): void;
+  stopSession(): void;
+  speak(text: string): void;
+  setListening(on: boolean): void;
+  addListener(event: "onSpeech", listener: (event: { text: string }) => void): Subscription;
+  addListener(event: "onStopRequested", listener: () => void): Subscription;
+  addListener(event: "onServiceState", listener: (event: { enabled: boolean }) => void): Subscription;
+  addListener(event: "onSessionError", listener: (event: { message: string }) => void): Subscription;
+}

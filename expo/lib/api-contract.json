@@ -1,0 +1,673 @@
+{
+  "apiVersion": 1,
+  "unknownEnumValue": "__unknown__",
+  "operations": [
+    {
+      "name": "addKnowledge",
+      "method": "POST",
+      "path": "/api/public/knowledge",
+      "file": "src/routes/api/public/knowledge.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "txt",
+              "pdf"
+            ]
+          },
+          "fileBase64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 8500000
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "fileBase64"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "charCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source",
+          "charCount",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "agentStep",
+      "method": "POST",
+      "path": "/api/public/agent-step",
+      "file": "src/routes/api/public/agent-step.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "screen": {
+            "type": "object",
+            "properties": {
+              "app": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "keyboardVisible": {
+                "type": "boolean"
+              },
+              "focusedNode": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "nodes": {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "role": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "desc": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "bounds": {
+                      "minItems": 4,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "clickable": {
+                      "type": "boolean"
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "focused": {
+                      "type": "boolean"
+                    },
+                    "scrollable": {
+                      "type": "boolean"
+                    },
+                    "checked": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "role",
+                    "text",
+                    "desc",
+                    "bounds",
+                    "clickable",
+                    "editable",
+                    "focused",
+                    "scrollable",
+                    "checked",
+                    "enabled"
+                  ]
+                }
+              },
+              "screenshot": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 900000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "app",
+              "width",
+              "height",
+              "keyboardVisible",
+              "focusedNode",
+              "nodes",
+              "screenshot"
+            ]
+          },
+          "history": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "result": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "required": [
+                "action",
+                "result"
+              ]
+            }
+          },
+          "corrections": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "gateway": {
+            "type": "object",
+            "properties": {
+              "baseUrl": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 300
+              },
+              "apiKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "baseUrl",
+              "apiKey",
+              "model"
+            ]
+          }
+        },
+        "required": [
+          "task",
+          "screen",
+          "history",
+          "corrections",
+          "context"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "observation": {
+            "type": "string"
+          },
+          "action": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "tap",
+                  "long_press",
+                  "swipe",
+                  "focus_field",
+                  "type_text",
+                  "clear_text",
+                  "select_all",
+                  "copy_selection",
+                  "copy_text",
+                  "paste",
+                  "submit",
+                  "global",
+                  "open_app",
+                  "wait",
+                  "wait_for_change",
+                  "ask_user",
+                  "done"
+                ]
+              },
+              "node": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "x": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "y": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "x2": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "y2": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "durationMs": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "node",
+              "x",
+              "y",
+              "x2",
+              "y2",
+              "text",
+              "target",
+              "durationMs"
+            ],
+            "additionalProperties": false
+          },
+          "expected": {
+            "type": "string"
+          },
+          "say": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "observation",
+          "action",
+          "expected",
+          "say"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "converse",
+      "method": "POST",
+      "path": "/api/public/converse",
+      "file": "src/routes/api/public/converse.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "task": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "working": {
+            "type": "boolean"
+          },
+          "recent": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "result": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "required": [
+                "action",
+                "result"
+              ]
+            }
+          },
+          "gateway": {
+            "type": "object",
+            "properties": {
+              "baseUrl": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 300
+              },
+              "apiKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "baseUrl",
+              "apiKey",
+              "model"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "task",
+          "working",
+          "recent"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string"
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reply",
+          "correction",
+          "stop"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "deleteKnowledge",
+      "method": "DELETE",
+      "path": "/api/public/knowledge/$id",
+      "file": "src/routes/api/public/knowledge.$id.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "getMe",
+      "method": "GET",
+      "path": "/api/public/me",
+      "file": "src/routes/api/public/me.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "authorized": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "authorized",
+          "displayName"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "listKnowledge",
+      "method": "GET",
+      "path": "/api/public/knowledge",
+      "file": "src/routes/api/public/knowledge.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "docs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "charCount": {
+                  "type": "number"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "source",
+                "charCount",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "docs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "prepareTask",
+      "method": "POST",
+      "path": "/api/public/task-context",
+      "file": "src/routes/api/public/task-context.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "task"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "context": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "context"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "sources": {
+    "expo/lib/lovable-api-version.ts": "sha256:bbc28bb4d07a1e7199dd69f190bbfaac8cdd318c897aebaf1647153f5536ce16",
+    "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
+    "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
+    "src/lib/api-schemas/orion.ts": "sha256:c2513fd8268114c098f03023a87ab5a00528a5eb58ada476c46c8be05c960f2b",
+    "src/lib/knowledge-chunk.ts": "sha256:716fddaaaafed8738f7fa3d63b3955b34f85b6caef9044df0dab9165fb2d4a85",
+    "src/lib/orion-brain.server.ts": "sha256:9e9405c8cd6a0ad3722ba3a4b459726f587f22a9ed8f9295c01559a3dfd04922",
+    "src/lib/supabase-auth-api.server.ts": "sha256:c86f204e028cd834405e3e73045f139f12f423650c89774eb2a4857ccac9904e",
+    "src/routes/api/public/agent-step.ts": "sha256:4e1aee903dace3f2439a66ef1e6acd2a415f1736946d304a00938a7da3901cf3",
+    "src/routes/api/public/converse.ts": "sha256:6a9e8fb72b8e487e8595435a6646a4f2222ec015be291ec9ffc1fd6f41a727c7",
+    "src/routes/api/public/knowledge.$id.ts": "sha256:58a2b8c555797fd91bae631d47b18820ce25401f969f5ce41b34c5e838410cc4",
+    "src/routes/api/public/knowledge.ts": "sha256:eadc8890e03a0d114a9ecee024d39432d4214a7172ca077207959cd4e78d41f1",
+    "src/routes/api/public/me.ts": "sha256:beff792cf70954442ebe668877e284fcc2acf9f12956f6a5a56d44f8783f3f3a",
+    "src/routes/api/public/task-context.ts": "sha256:8cb9d012ee084da7295525da83923fc2eeafcb27f64e523c40f33db5c16a0c2c",
+    "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
+  }
+}

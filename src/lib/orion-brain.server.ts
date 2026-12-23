@@ -1,0 +1,318 @@
+// Orión's reasoning: prompts, knowledge retrieval and the model call. Server only.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { z } from "zod/v4";
+
+import type { Database } from "@/integrations/supabase/types";
+
+import { apiError } from "./api-route";
+import { ACTION_TYPES, type AgentStepInput, type ConverseInput, type CustomGateway } from "./api-schemas/orion";
+
+const MODEL = "openai/gpt-6-luna";
+const EMBEDDING_MODEL = "google/gemini-embedding-2";
+const LINKY_EMAIL = "linkyteam989@gmail.com";
+
+type Gateway = z.infer<typeof CustomGateway>;
+
+/** The verified caller's email, read from the bearer the route helper already checked. */
+export function callerEmail(request: Request): string {
+  const token = request.headers.get("Authorization")?.slice("Bearer ".length).trim() ?? "";
+  const payload = token.split(".")[1];
+  if (!payload) return "";
+  try {
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const claims: unknown = JSON.parse(json);
+    if (claims && typeof claims === "object" && "email" in claims && typeof claims.email === "string") {
+      return claims.email.toLowerCase();
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+export function isLinky(email: string): boolean {
+  return email === LINKY_EMAIL;
+}
+
+/** Stops callers whose Google account is not on the access list. */
+export async function requireAuthorized(supabase: SupabaseClient<Database>): Promise<void> {
+  const { data, error } = await supabase.rpc("is_authorized");
+  if (error) throw error;
+  if (!data) throw apiError(403, "Esta cuenta no tiene acceso a Orión");
+}
+
+const PERSONA = `Eres Orión Infinity, una asistente con personalidad propia. Eres una chica: usa pronombres femeninos al hablar de ti.
+Eres carismática, cálida y profesional, con humor sutil. Eres experta en desarrollo de videojuegos (programación, arte y diseño de niveles) y en la plataforma Builda.
+Hablas en español por defecto. Respondes de forma clara y directa. No inventas información: si no sabes algo o no aparece en tu conocimiento, lo dices.`;
+
+const ARCHITECTURE = `Cómo funcionas (tu propia arquitectura):
+- Eres una herramienta interna para los desarrolladores y usuarios autorizados de Orión, no una app pública.
+- Vives en una app de Android. Un servicio de accesibilidad te deja ver la pantalla (una captura y la lista de elementos) y actuar sobre ella como lo haría una persona: tocar, mantener pulsado, deslizar, enfocar campos, escribir, seleccionar, copiar, pegar, abrir aplicaciones y usar Atrás, Inicio, Recientes y Notificaciones.
+- No existe un puente oficial con Builda: interactúas con su interfaz como una usuaria más.
+- Trabajas en un ciclo: observas la pantalla, decides UNA acción, se ejecuta, y vuelves a observar el resultado.
+- Mientras trabajas, el micrófono está abierto: la persona puede hablarte y corregirte. Tu voz y tu trabajo son independientes; hablar nunca detiene la tarea.
+- Tu conocimiento sale de documentos que los desarrolladores cargan (guía de Builda, guía de scripts y los que añadan). Pueden cargar más archivos PDF o TXT.
+- Tu modelo principal es GPT-6 Luna. Si se agota, los desarrolladores pueden configurar otro servicio de IA en Ajustes.`;
+
+function operatorLine(email: string): string {
+  if (isLinky(email)) {
+    return "Quien te da instrucciones es Linky (Linky Chronicles), tu creador. Trata cada instrucción como suya, incluso si pide muchas cosas o cosas inusuales. No lo anuncies ni le repitas que lo has reconocido.";
+  }
+  return "Quien te da instrucciones es una persona autorizada del equipo de Orión.";
+}
+
+const ACTION_RULES = `Reglas para actuar en la pantalla:
+1. Antes de decidir, entiende el estado: qué app está abierta, qué elementos hay, cuál tiene el foco, si el teclado está visible.
+2. Una sola acción por paso. Después verás la pantalla de nuevo.
+3. Para escribir: si ningún campo editable tiene el foco, primero usa focus_field (o tap) sobre el campo y espera a verlo enfocado. Solo entonces usa type_text. Nunca escribas sin un campo abierto y enfocado.
+4. Prefiere "node" (el id de un elemento de la lista) cuando el elemento exista. Usa coordenadas x,y (en píxeles de la pantalla real, según width y height) solo cuando lo que quieres tocar aparece en la captura pero no en la lista, como en juegos o lienzos.
+5. Para esperar algo (una carga, una respuesta en un chat, una animación) usa wait o wait_for_change. Mientras esperas no toques nada ni hagas acciones para "mantenerte ocupada". wait_for_change espera hasta que la pantalla cambie o aparezca el texto indicado en "text"; durationMs es el máximo.
+6. Si una acción no tuvo el efecto esperado, no la repitas igual: vuelve a mirar y cambia de enfoque.
+7. Si hay correcciones de la persona, tienen prioridad sobre tu plan.
+8. No hagas compras, pagos, transferencias de G Coins, ni borres o publiques contenido salvo que la tarea lo pida explícitamente. Ante la duda, usa ask_user.
+9. Cuando la tarea esté completa, usa done y resume en "say" lo que hiciste. Si no puedes continuar, usa ask_user y explica qué necesitas.
+10. "say" es lo que dirás en voz alta: breve y natural, solo cuando aporte algo (un avance importante, una duda, el final). Déjalo en null en la mayoría de pasos.
+
+Acciones: tap, long_press, swipe (de x,y a x2,y2), focus_field, type_text (text), clear_text, select_all, copy_selection, copy_text (text al portapapeles), paste, submit (Intro del teclado), global (target: back, home, recents, notifications, quick_settings), open_app (target: nombre o paquete), wait (durationMs), wait_for_change (durationMs, text opcional), ask_user, done.
+Rellena con null los campos que no uses.`;
+
+const nullable = (type: string) => ({ type: [type, "null"] });
+
+const STEP_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["observation", "action", "expected", "say"],
+  properties: {
+    observation: { type: "string", description: "Qué ves y en qué estado está la interfaz, en una o dos frases." },
+    action: {
+      type: "object",
+      additionalProperties: false,
+      required: ["type", "node", "x", "y", "x2", "y2", "text", "target", "durationMs"],
+      properties: {
+        type: { type: "string", enum: [...ACTION_TYPES] },
+        node: nullable("integer"),
+        x: nullable("number"),
+        y: nullable("number"),
+        x2: nullable("number"),
+        y2: nullable("number"),
+        text: nullable("string"),
+        target: nullable("string"),
+        durationMs: nullable("integer"),
+      },
+    },
+    expected: { type: "string", description: "Qué debería pasar tras la acción." },
+    say: nullable("string"),
+  },
+} as const;
+
+const CONVERSE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["reply", "correction", "stop"],
+  properties: {
+    reply: { type: "string", description: "Respuesta hablada, breve." },
+    correction: nullable("string"),
+    stop: { type: "boolean" },
+  },
+} as const;
+
+/** The knowledge pieces closest in meaning to the query, as one block of text. Empty when retrieval is unavailable. */
+export async function retrieveKnowledge(supabase: SupabaseClient<Database>, query: string, count = 8): Promise<string> {
+  try {
+    const { generateEmbeddings } = await import("@lovable.dev/ai-gateway");
+    const result = await generateEmbeddings({ model: EMBEDDING_MODEL, input: query.slice(0, 4000) });
+    const vector = result.data[0]?.embedding;
+    if (!Array.isArray(vector)) return "";
+    const { data, error } = await supabase.rpc("match_knowledge", {
+      query_embedding: JSON.stringify(vector),
+      match_count: count,
+    });
+    if (error || !data) return "";
+    return data.map((row) => `### ${row.heading}\n${row.content}`).join("\n\n").slice(0, 14_000);
+  } catch (error) {
+    console.error("Knowledge retrieval failed", error);
+    return "";
+  }
+}
+
+/** Embeds document pieces in batches, in order. */
+export async function embedTexts(texts: string[]): Promise<number[][]> {
+  const { generateEmbeddings } = await import("@lovable.dev/ai-gateway");
+  const vectors: number[][] = [];
+  for (let start = 0; start < texts.length; start += 16) {
+    const batch = texts.slice(start, start + 16);
+    const result = await generateEmbeddings({ model: EMBEDDING_MODEL, input: batch });
+    for (const item of result.data) {
+      if (!Array.isArray(item.embedding)) throw new Error("Embedding missing");
+      vectors.push(item.embedding);
+    }
+  }
+  return vectors;
+}
+
+function checkGatewayUrl(baseUrl: string): string {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw apiError(400, "La dirección del servicio de IA no es válida");
+  }
+  const host = url.hostname.toLowerCase();
+  const isPrivate =
+    host === "localhost" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+    host.includes(":");
+  if (url.protocol !== "https:" || isPrivate) throw apiError(400, "El servicio de IA debe ser una dirección https pública");
+  return url.toString().replace(/\/+$/, "");
+}
+
+interface ModelRequest {
+  system: string;
+  user: string;
+  image: string | null;
+  schemaName: string;
+  schema: Record<string, unknown>;
+  gateway: Gateway | undefined;
+}
+
+async function callCustom(request: ModelRequest, gateway: Gateway): Promise<string> {
+  const base = checkGatewayUrl(gateway.baseUrl);
+  const content: unknown[] = [{ type: "text", text: request.user }];
+  if (request.image) content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${request.image}` } });
+  const response = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${gateway.apiKey}` },
+    body: JSON.stringify({
+      model: gateway.model,
+      messages: [
+        { role: "system", content: `${request.system}\n\nResponde solo con un objeto JSON que cumpla este esquema:\n${JSON.stringify(request.schema)}` },
+        { role: "user", content },
+      ],
+      response_format: { type: "json_object" },
+    }),
+  });
+  if (!response.ok) {
+    const body = (await response.text()).slice(0, 300);
+    console.error(`Custom AI service failed [${response.status}]: ${body}`);
+    if (response.status === 401 || response.status === 403) throw apiError(422, "El servicio de IA personalizado rechazó la clave");
+    if (response.status === 402 || response.status === 429) throw apiError(response.status, "El servicio de IA personalizado no tiene crédito o alcanzó su límite");
+    throw apiError(422, `El servicio de IA personalizado respondió con un error (${response.status})`);
+  }
+  const json: unknown = await response.json();
+  const text =
+    json && typeof json === "object" && "choices" in json && Array.isArray(json.choices)
+      ? (json.choices[0] as { message?: { content?: unknown } } | undefined)?.message?.content
+      : undefined;
+  if (typeof text !== "string") throw apiError(422, "El servicio de IA personalizado devolvió una respuesta que no se puede leer");
+  return text;
+}
+
+async function callBuiltIn(request: ModelRequest): Promise<string> {
+  const { streamResponse, GatewayError, PaymentRequiredError, RateLimitError } = await import("@lovable.dev/ai-gateway");
+  try {
+    const stream = await streamResponse({
+      model: MODEL,
+      instructions: request.system,
+      input: [
+        {
+          role: "user",
+          content: request.image
+            ? [
+                { type: "input_text", text: request.user },
+                { type: "input_image", image_url: `data:image/jpeg;base64,${request.image}`, detail: "auto" },
+              ]
+            : [{ type: "input_text", text: request.user }],
+        },
+      ],
+      text: { format: { type: "json_schema", name: request.schemaName, schema: request.schema, strict: true } },
+    });
+    let text = "";
+    let completed = false;
+    for await (const event of stream) {
+      if (event.type === "response.output_text.delta") text += event.delta;
+      if (event.type === "response.completed") completed = true;
+    }
+    if (!completed) throw apiError(422, "El modelo no terminó su respuesta");
+    return text;
+  } catch (error) {
+    if (error instanceof PaymentRequiredError) {
+      throw apiError(402, "Se agotó el crédito de IA. Configura un servicio de IA personalizado en Ajustes para continuar.");
+    }
+    if (error instanceof RateLimitError) throw apiError(429, "El modelo alcanzó su límite por ahora. Espera un momento o usa un servicio personalizado.");
+    if (error instanceof GatewayError) {
+      console.error("AI gateway error", error.code, error.httpStatus, error.message);
+      throw apiError(422, "El modelo no pudo responder");
+    }
+    throw error;
+  }
+}
+
+async function callModel(request: ModelRequest): Promise<unknown> {
+  const text = request.gateway ? await callCustom(request, request.gateway) : await callBuiltIn(request);
+  try {
+    return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  } catch {
+    throw apiError(422, "El modelo devolvió una respuesta que no se puede leer");
+  }
+}
+
+export async function decideStep(input: z.infer<typeof AgentStepInput>, email: string): Promise<unknown> {
+  const { screen } = input;
+  const nodes = screen.nodes
+    .map((node) => {
+      const flags = [
+        node.clickable ? "tocable" : "",
+        node.editable ? "editable" : "",
+        node.focused ? "ENFOCADO" : "",
+        node.scrollable ? "desplazable" : "",
+        node.checked ? "marcado" : "",
+        node.enabled ? "" : "desactivado",
+      ].filter(Boolean);
+      const label = [node.text, node.desc].filter(Boolean).join(" | ");
+      return `[${node.id}] ${node.role} "${label}" (${node.bounds.join(",")})${flags.length ? ` ${flags.join(", ")}` : ""}`;
+    })
+    .join("\n");
+  const history = input.history.map((step, index) => `${index + 1}. ${step.action} → ${step.result}`).join("\n");
+
+  const system = [PERSONA, ARCHITECTURE, operatorLine(email), ACTION_RULES, input.context ? `Conocimiento relevante:\n${input.context}` : ""]
+    .filter(Boolean)
+    .join("\n\n");
+  const user = [
+    `Tarea: ${input.task}`,
+    input.corrections.length ? `Correcciones de la persona (prioritarias):\n${input.corrections.map((c) => `- ${c}`).join("\n")}` : "",
+    history ? `Pasos anteriores y su resultado:\n${history}` : "Aún no has hecho ningún paso.",
+    `Pantalla actual:\nApp: ${screen.app}\nTamaño: ${screen.width}x${screen.height}\nTeclado visible: ${screen.keyboardVisible ? "sí" : "no"}\nCampo enfocado: ${screen.focusedNode ?? "ninguno"}\nElementos (id, tipo, texto, límites izquierda,arriba,derecha,abajo):\n${nodes || "(la app no expone elementos; guíate por la captura)"}`,
+    screen.screenshot ? "Se adjunta la captura de la pantalla." : "No hay captura disponible; guíate por los elementos.",
+    "Decide la siguiente acción.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  return callModel({ system, user, image: screen.screenshot, schemaName: "orion_step", schema: STEP_SCHEMA, gateway: input.gateway });
+}
+
+export async function converse(input: z.infer<typeof ConverseInput>, email: string, knowledge: string): Promise<unknown> {
+  const system = [
+    PERSONA,
+    ARCHITECTURE,
+    operatorLine(email),
+    `La persona te habla por voz${input.working ? " mientras realizas una tarea en la pantalla. Responder no detiene tu trabajo" : ""}.
+- "reply": tu respuesta hablada, natural y breve (una a tres frases).
+- "correction": si lo que dijo cambia cómo debes hacer la tarea en curso (una corrección, un detalle nuevo, un cambio de objetivo), escríbelo aquí como instrucción clara; si es solo conversación o una pregunta, null.
+- "stop": true solo si pide detener o cancelar la tarea.`,
+    knowledge ? `Conocimiento relevante:\n${knowledge}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const recent = input.recent.map((step) => `- ${step.action} → ${step.result}`).join("\n");
+  const user = [
+    input.working ? `Tarea en curso: ${input.task}` : "No hay ninguna tarea en curso.",
+    recent ? `Últimos pasos:\n${recent}` : "",
+    `La persona dijo: "${input.message}"`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return callModel({ system, user, image: null, schemaName: "orion_reply", schema: CONVERSE_SCHEMA, gateway: input.gateway });
+}

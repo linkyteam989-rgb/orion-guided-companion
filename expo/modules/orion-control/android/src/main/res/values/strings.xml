@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orion_service_label">Orión Infinity</string>
+  <string name="orion_service_description">Permite que Orión vea la pantalla y actúe en ella (tocar, deslizar, escribir y abrir aplicaciones) para realizar las tareas que le encargan sus desarrolladores.</string>
+</resources>
