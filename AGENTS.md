@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Orión Infinity
+
+- The Android app (`expo/`) owns the agent loop (`expo/lib/orion/agent.ts`); the server only decides one step per call. Why: the phone holds the screen and the gateway key, and the server stays stateless.
+- Screen control, waiting, speech recognition and speech output live in the local Expo module `expo/modules/orion-control` (Kotlin, Android only), loaded through `requireOptionalNativeModule`. Why: Quick view and builds without it must still open.
+- Voice runs in `OrionSessionService`, apart from the step loop; speech is queued and never awaited by the loop. Why: talking must not pause the task.
+- Every action passes `refusal()` in `expo/lib/orion/guard.ts` before it runs, and the Kotlin service re-checks focus before typing. Keep both.
+- Waits are native (`sleep`, `waitForChange`, `settle`), never JS timers. Why: JS timers stop while another app is in front.
+- Model calls go through `src/lib/orion-brain.server.ts`: the built-in model, or a per-request OpenAI-compatible service whose key is stored only on the phone and never in the database.
+- Access is the `allowed_emails` table checked by `is_authorized()`; every phone operation calls `requireAuthorized`.
