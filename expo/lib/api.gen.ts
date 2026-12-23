@@ -148,6 +148,13 @@ export interface ConverseInput {
     action: string;
     result: string;
   }[];
+  /**
+   * @maxItems 16
+   */
+  dialogue?: {
+    who: "persona" | "orion";
+    text: string;
+  }[];
   gateway?: {
     baseUrl: string;
     apiKey: string;
@@ -158,6 +165,7 @@ export interface ConverseOutput {
   reply: string;
   correction: string | null;
   stop: boolean;
+  task?: string | null;
 }
 export function converse(input: ConverseInput): Promise<ConverseOutput> {
   return api.post<ConverseOutput>(`/api/public/converse`, input);
@@ -196,6 +204,20 @@ export function listKnowledge(): Promise<ListKnowledgeOutput> {
   return api.get<ListKnowledgeOutput>(`/api/public/knowledge`);
 }
 
+export interface ListMemoryOutput {
+  memories: {
+    id: string;
+    task: string;
+    outcome: "done" | "stopped" | "error" | "limit" | "__unknown__";
+    summary: string;
+    steps: number;
+    createdAt: string;
+  }[];
+}
+export function listMemory(): Promise<ListMemoryOutput> {
+  return api.get<ListMemoryOutput>(`/api/public/memory`).then((data) => _knownEnums(data, {"props":{"memories":{"items":{"props":{"outcome":{"enum":["done","stopped","error","limit"]}}}}}}) as ListMemoryOutput);
+}
+
 export interface PrepareTaskInput {
   task: string;
 }
@@ -204,4 +226,22 @@ export interface PrepareTaskOutput {
 }
 export function prepareTask(input: PrepareTaskInput): Promise<PrepareTaskOutput> {
   return api.post<PrepareTaskOutput>(`/api/public/task-context`, input);
+}
+
+export interface RememberTaskInput {
+  task: string;
+  outcome: "done" | "stopped" | "error" | "limit";
+  summary: string;
+  steps: number;
+}
+export interface RememberTaskOutput {
+  id: string;
+  task: string;
+  outcome: "done" | "stopped" | "error" | "limit" | "__unknown__";
+  summary: string;
+  steps: number;
+  createdAt: string;
+}
+export function rememberTask(input: RememberTaskInput): Promise<RememberTaskOutput> {
+  return api.post<RememberTaskOutput>(`/api/public/memory`, input).then((data) => _knownEnums(data, {"props":{"outcome":{"enum":["done","stopped","error","limit"]}}}) as RememberTaskOutput);
 }

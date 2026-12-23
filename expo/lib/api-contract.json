@@ -445,6 +445,30 @@
               ]
             }
           },
+          "dialogue": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "who": {
+                  "type": "string",
+                  "enum": [
+                    "persona",
+                    "orion"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              },
+              "required": [
+                "who",
+                "text"
+              ]
+            }
+          },
           "gateway": {
             "type": "object",
             "properties": {
@@ -493,6 +517,12 @@
           },
           "stop": {
             "type": "boolean"
+          },
+          "task": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -620,6 +650,69 @@
       }
     },
     {
+      "name": "listMemory",
+      "method": "GET",
+      "path": "/api/public/memory",
+      "file": "src/routes/api/public/memory.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "memories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "task": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "done",
+                    "stopped",
+                    "error",
+                    "limit"
+                  ]
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "steps": {
+                  "type": "number"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                }
+              },
+              "required": [
+                "id",
+                "task",
+                "outcome",
+                "summary",
+                "steps",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "memories"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "prepareTask",
       "method": "POST",
       "path": "/api/public/task-context",
@@ -652,22 +745,108 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "rememberTask",
+      "method": "POST",
+      "path": "/api/public/memory",
+      "file": "src/routes/api/public/memory.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "stopped",
+              "error",
+              "limit"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 3000
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "task",
+          "outcome",
+          "summary",
+          "steps"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "task": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "stopped",
+              "error",
+              "limit"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "outcome",
+          "summary",
+          "steps",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "sources": {
     "expo/lib/lovable-api-version.ts": "sha256:bbc28bb4d07a1e7199dd69f190bbfaac8cdd318c897aebaf1647153f5536ce16",
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
     "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
-    "src/lib/api-schemas/orion.ts": "sha256:c2513fd8268114c098f03023a87ab5a00528a5eb58ada476c46c8be05c960f2b",
+    "src/lib/api-schemas/orion.ts": "sha256:2b6467ad511f8cac144ebff8ff9b60222819bca20d13b16919139488eea769e1",
     "src/lib/knowledge-chunk.ts": "sha256:716fddaaaafed8738f7fa3d63b3955b34f85b6caef9044df0dab9165fb2d4a85",
-    "src/lib/orion-brain.server.ts": "sha256:ec5d180f22f08e742f7dafeba832779c6aeb70348dba2e6515443cc1877b8a82",
+    "src/lib/orion-brain.server.ts": "sha256:e6ef807356927c053902c9c83dcad8812dab323359fa51e00aad751a12fcf311",
     "src/lib/supabase-auth-api.server.ts": "sha256:c86f204e028cd834405e3e73045f139f12f423650c89774eb2a4857ccac9904e",
     "src/routes/api/public/agent-step.ts": "sha256:4e1aee903dace3f2439a66ef1e6acd2a415f1736946d304a00938a7da3901cf3",
-    "src/routes/api/public/converse.ts": "sha256:6a9e8fb72b8e487e8595435a6646a4f2222ec015be291ec9ffc1fd6f41a727c7",
+    "src/routes/api/public/converse.ts": "sha256:b5c0d3081b6c2565e0a421d8322be45d5e1795d3b991a00395db765f107777b3",
     "src/routes/api/public/knowledge.$id.ts": "sha256:58a2b8c555797fd91bae631d47b18820ce25401f969f5ce41b34c5e838410cc4",
     "src/routes/api/public/knowledge.ts": "sha256:eadc8890e03a0d114a9ecee024d39432d4214a7172ca077207959cd4e78d41f1",
     "src/routes/api/public/me.ts": "sha256:beff792cf70954442ebe668877e284fcc2acf9f12956f6a5a56d44f8783f3f3a",
-    "src/routes/api/public/task-context.ts": "sha256:8cb9d012ee084da7295525da83923fc2eeafcb27f64e523c40f33db5c16a0c2c",
+    "src/routes/api/public/memory.ts": "sha256:c4d8dbc048b8ed686a5b447ae30e0de05890fc70ba9461e8e6510cce270e370d",
+    "src/routes/api/public/task-context.ts": "sha256:c74522098afcc7e29d162c9bcb923123cd92a5ddc8c8f84f73e8de21b9916a47",
     "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
   }
 }

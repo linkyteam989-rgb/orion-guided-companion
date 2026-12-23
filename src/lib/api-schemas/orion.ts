@@ -85,11 +85,18 @@ export const AgentStepOutput = z.object({
   say: z.string().nullable(),
 });
 
+export const DialogueLine = z.object({
+  who: z.enum(["persona", "orion"]),
+  text: z.string().max(2000),
+});
+
 export const ConverseInput = z.object({
   message: z.string().trim().min(1).max(2000),
   task: z.string().max(4000),
   working: z.boolean(),
   recent: z.array(StepRecord).max(8),
+  // What was said just before, oldest first, so a new message is read as part of the same conversation.
+  dialogue: z.array(DialogueLine).max(16).optional(),
   gateway: CustomGateway.optional(),
 });
 
@@ -97,4 +104,15 @@ export const ConverseOutput = z.object({
   reply: z.string(),
   correction: z.string().nullable(),
   stop: z.boolean(),
+  // Set when no task is running and the message asks Orión to do something on the phone: the full instruction to carry out.
+  task: z.string().nullable().optional(),
+});
+
+export const MEMORY_OUTCOMES = ["done", "stopped", "error", "limit"] as const;
+
+export const RememberTaskInput = z.object({
+  task: z.string().trim().min(1).max(4000),
+  outcome: z.enum(MEMORY_OUTCOMES),
+  summary: z.string().max(3000),
+  steps: z.number().int().min(0).max(1000),
 });

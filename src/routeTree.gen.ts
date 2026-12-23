@@ -14,6 +14,7 @@ import { Route as ApiPublicAgentStepRouteImport } from './routes/api/public/agen
 import { Route as ApiPublicConverseRouteImport } from './routes/api/public/converse'
 import { Route as ApiPublicKnowledgeRouteImport } from './routes/api/public/knowledge'
 import { Route as ApiPublicMeRouteImport } from './routes/api/public/me'
+import { Route as ApiPublicMemoryRouteImport } from './routes/api/public/memory'
 import { Route as ApiPublicTaskContextRouteImport } from './routes/api/public/task-context'
 import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
 import { Route as ApiPublicKnowledgeIdRouteImport } from './routes/api/public/knowledge.$id'
@@ -43,6 +44,11 @@ const ApiPublicMeRoute = ApiPublicMeRouteImport.update({
   path: '/api/public/me',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMemoryRoute = ApiPublicMemoryRouteImport.update({
+  id: '/api/public/memory',
+  path: '/api/public/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTaskContextRoute = ApiPublicTaskContextRouteImport.update({
   id: '/api/public/task-context',
   path: '/api/public/task-context',
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/api/public/converse': typeof ApiPublicConverseRoute
   '/api/public/knowledge': typeof ApiPublicKnowledgeRouteWithChildren
   '/api/public/me': typeof ApiPublicMeRoute
+  '/api/public/memory': typeof ApiPublicMemoryRoute
   '/api/public/task-context': typeof ApiPublicTaskContextRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/knowledge/$id': typeof ApiPublicKnowledgeIdRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/api/public/converse': typeof ApiPublicConverseRoute
   '/api/public/knowledge': typeof ApiPublicKnowledgeRouteWithChildren
   '/api/public/me': typeof ApiPublicMeRoute
+  '/api/public/memory': typeof ApiPublicMemoryRoute
   '/api/public/task-context': typeof ApiPublicTaskContextRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/knowledge/$id': typeof ApiPublicKnowledgeIdRoute
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/api/public/converse': typeof ApiPublicConverseRoute
   '/api/public/knowledge': typeof ApiPublicKnowledgeRouteWithChildren
   '/api/public/me': typeof ApiPublicMeRoute
+  '/api/public/memory': typeof ApiPublicMemoryRoute
   '/api/public/task-context': typeof ApiPublicTaskContextRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/knowledge/$id': typeof ApiPublicKnowledgeIdRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/api/public/converse'
     | '/api/public/knowledge'
     | '/api/public/me'
+    | '/api/public/memory'
     | '/api/public/task-context'
     | '/api/public/version'
     | '/api/public/knowledge/$id'
@@ -108,6 +118,7 @@ export interface FileRouteTypes {
     | '/api/public/converse'
     | '/api/public/knowledge'
     | '/api/public/me'
+    | '/api/public/memory'
     | '/api/public/task-context'
     | '/api/public/version'
     | '/api/public/knowledge/$id'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '/api/public/converse'
     | '/api/public/knowledge'
     | '/api/public/me'
+    | '/api/public/memory'
     | '/api/public/task-context'
     | '/api/public/version'
     | '/api/public/knowledge/$id'
@@ -129,6 +141,7 @@ export interface RootRouteChildren {
   ApiPublicConverseRoute: typeof ApiPublicConverseRoute
   ApiPublicKnowledgeRoute: typeof ApiPublicKnowledgeRouteWithChildren
   ApiPublicMeRoute: typeof ApiPublicMeRoute
+  ApiPublicMemoryRoute: typeof ApiPublicMemoryRoute
   ApiPublicTaskContextRoute: typeof ApiPublicTaskContextRoute
   ApiPublicVersionRoute: typeof ApiPublicVersionRoute
 }
@@ -168,6 +181,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/me'
       fullPath: '/api/public/me'
       preLoaderRoute: typeof ApiPublicMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/memory': {
+      id: '/api/public/memory'
+      path: '/api/public/memory'
+      fullPath: '/api/public/memory'
+      preLoaderRoute: typeof ApiPublicMemoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/task-context': {
@@ -211,6 +231,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicConverseRoute: ApiPublicConverseRoute,
   ApiPublicKnowledgeRoute: ApiPublicKnowledgeRouteWithChildren,
   ApiPublicMeRoute: ApiPublicMeRoute,
+  ApiPublicMemoryRoute: ApiPublicMemoryRoute,
   ApiPublicTaskContextRoute: ApiPublicTaskContextRoute,
   ApiPublicVersionRoute: ApiPublicVersionRoute,
 }

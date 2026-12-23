@@ -98,6 +98,7 @@ export default function RootLayout() {
                     >
                       <Stack.Screen name="index" />
                       <Stack.Screen name="knowledge" options={{ headerShown: true, title: "Conocimiento" }} />
+                      <Stack.Screen name="memory" options={{ headerShown: true, title: "Memoria" }} />
                       <Stack.Screen name="settings" options={{ headerShown: true, title: "Ajustes" }} />
                     </Stack>
                   </LovableApiGate>

@@ -37,4 +37,6 @@ use the editor.
 - Every action passes `refusal()` in `expo/lib/orion/guard.ts` before it runs, and the Kotlin service re-checks focus before typing. Keep both.
 - Waits are native (`sleep`, `waitForChange`, `settle`), never JS timers. Why: JS timers stop while another app is in front.
 - Model calls go through `src/lib/orion-brain.server.ts`: the built-in model, or a per-request OpenAI-compatible service whose key is stored only on the phone and never in the database.
+- Every typed message enters through `send()` in `expo/lib/orion/agent.ts`: during a task it joins `corrections` at once (a step decided before it is discarded), otherwise `converse` decides between talk and a new task. Why: messages are one conversation, and a change the person asks for must reach the next step.
+- Each finished task is saved to `task_memories` through `rememberTask`; `recallMemory` adds the recent ones to the task context and to `converse`. Why: Orión must remember what she did across tasks and app restarts.
 - Access is the `allowed_emails` table checked by `is_authorized()`; every phone operation calls `requireAuthorized`.

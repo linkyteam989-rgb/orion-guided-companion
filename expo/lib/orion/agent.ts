@@ -1,9 +1,11 @@
 // Orión's working loop: look at the screen, decide one action, do it, look again.
 // Voice runs beside it: what the person says is answered on its own and never pauses the loop.
+// Everything the person says belongs to one conversation: while a task runs it changes that task, and between tasks
+// Orión decides whether it is talk or a new instruction. Each finished task is saved to her memory.
 import { useSyncExternalStore } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 
-import { agentStep, ApiError, converse, prepareTask } from "@/lib/api.gen";
+import { agentStep, ApiError, converse, prepareTask, rememberTask } from "@/lib/api.gen";
 import { OrionControl, type ScreenState } from "@/modules/orion-control";
 
 import { describe, isWait, refusal, waitMs } from "./guard";
@@ -41,6 +43,15 @@ let stopRequested = false;
 let corrections: string[] = [];
 let history: StepRecord[] = [];
 let gateway: GatewayChoice | undefined;
+let dialogue: { who: "persona" | "orion"; text: string }[] = [];
+
+function remember(who: "persona" | "orion", text: string) {
+  dialogue = [...dialogue, { who, text: text.slice(0, 2000) }].slice(-12);
+}
+
+function record(action: string, result: string) {
+  history = [...history, { action: action.slice(0, 400), result: result.slice(0, 400) }].slice(-40);
+}
 
 function set(patch: Partial<AgentState>) {
   state = { ...state, ...patch };
@@ -69,6 +80,7 @@ export function clearLog() {
 
 function say(text: string) {
   log("say", text);
+  remember("orion", text);
   OrionControl?.speak(text);
 }
 
@@ -102,19 +114,23 @@ async function askMicrophone(): Promise<boolean> {
   }
 }
 
-async function onHeard(text: string) {
+/** What the person says or types while a task runs: it joins that task at once, and Orión answers beside it. */
+async function hear(text: string) {
   log("heard", text);
+  const before = dialogue;
+  remember("persona", text);
+  // Added before the reply is thought out, so the very next step already follows it.
+  corrections = [...corrections, text.slice(0, 1000)].slice(-10);
   try {
-    const working = state.status !== "idle";
     const answer = await converse({
-      message: text,
+      message: text.slice(0, 2000),
       task: state.task,
-      working,
+      working: true,
       recent: history.slice(-6),
+      dialogue: before,
       ...(gateway ? { gateway } : {}),
     });
-    if (answer.correction && working) corrections = [...corrections, answer.correction].slice(-10);
-    if (answer.reply) say(answer.reply);
+    if (answer.reply && state.status !== "idle") say(answer.reply);
     if (answer.stop) stopTask();
   } catch (error) {
     log("error", explain(error));
@@ -122,40 +138,94 @@ async function onHeard(text: string) {
 }
 
 OrionControl?.addListener("onSpeech", (event) => {
-  void onHeard(event.text);
+  if (state.status !== "idle") void hear(event.text);
 });
 OrionControl?.addListener("onStopRequested", () => stopTask());
 OrionControl?.addListener("onSessionError", (event) => log("error", event.message));
 
 export function stopTask() {
-  if (state.status === "idle") return;
+  if (state.status === "idle" || stopRequested) return;
   stopRequested = true;
   log("note", "Deteniendo…");
 }
 
-/** Sends a typed correction while a task runs; the next step takes it into account. */
-export function correct(text: string) {
-  corrections = [...corrections, text].slice(-10);
-  log("heard", text);
-}
-
-export async function startTask(task: string): Promise<void> {
-  const control = OrionControl;
-  if (!control || state.status !== "idle") return;
-  if (!control.isServiceEnabled()) {
-    log("error", "Activa primero el control de pantalla de Orión.");
+/**
+ * Every typed message enters here. While a task runs it changes that task. Otherwise it continues the conversation:
+ * Orión answers, and starts working only when the message asks her to do something.
+ */
+export async function send(message: string): Promise<void> {
+  const text = message.trim();
+  if (!text) return;
+  if (state.status !== "idle") {
+    await hear(text);
     return;
   }
   stopRequested = false;
   corrections = [];
-  history = [];
+  set({ status: "working", task: text, step: 0 });
+  log("heard", text);
+  const before = dialogue;
+  remember("persona", text);
+  let task: string | null = null;
+  let reply = "";
+  try {
+    gateway = await activeGateway();
+    const answer = await converse({
+      message: text.slice(0, 2000),
+      task: "",
+      working: false,
+      recent: history.slice(-6),
+      dialogue: before,
+      ...(gateway ? { gateway } : {}),
+    });
+    task = answer.task?.trim() || null;
+    reply = answer.reply;
+  } catch (error) {
+    log("error", explain(error));
+    set({ status: "idle", step: 0 });
+    return;
+  }
+  const control = OrionControl;
+  if (!task || stopRequested) {
+    if (reply) say(reply);
+    set({ status: "idle", step: 0 });
+    return;
+  }
+  if (!control || !control.isServiceEnabled()) {
+    log("error", "Activa primero el control de pantalla de Orión para que pueda hacerlo.");
+    set({ status: "idle", step: 0 });
+    return;
+  }
+  await runTask(control, task.slice(0, 4000), reply);
+}
+
+type Outcome = "done" | "stopped" | "error" | "limit";
+
+/** Waits by observing only. Ends early when the person says something or asks to stop. */
+async function quietWait(control: NonNullable<typeof OrionControl>, total: number, text: string | null, untilChange: boolean): Promise<string> {
+  const said = corrections.length;
+  let left = total;
+  while (left > 0) {
+    if (stopRequested || corrections.length !== said) return "Interrumpí la espera porque la persona habló";
+    const part = Math.min(left, 1000);
+    if (untilChange) {
+      if (await control.waitForChange(part, text)) return "La pantalla cambió";
+    } else {
+      await control.sleep(part);
+    }
+    left -= part;
+  }
+  return untilChange ? "Sin cambios al agotar el tiempo" : "Tiempo cumplido";
+}
+
+async function runTask(control: NonNullable<typeof OrionControl>, task: string, opening: string): Promise<void> {
   set({ status: "working", task, step: 0 });
-  log("note", task);
+  record(`Nueva instrucción de la persona: ${task}`, "Empiezo a trabajar en ella");
 
   const settings = await loadSettings();
-  gateway = await activeGateway();
   if (settings.useCustom && !gateway) log("note", "El servicio personalizado está incompleto; uso el modelo principal.");
 
+  // The voice session opens once here and closes once when the task ends.
   const voice = settings.voice && (await askMicrophone());
   if (voice) {
     control.startSession(true);
@@ -163,6 +233,7 @@ export async function startTask(task: string): Promise<void> {
   } else if (settings.voice) {
     log("note", "Sin permiso de micrófono: trabajo sin voz.");
   }
+  if (opening) say(opening);
 
   let ownPackage = "";
   try {
@@ -171,12 +242,17 @@ export async function startTask(task: string): Promise<void> {
     ownPackage = "";
   }
 
+  let outcome: Outcome = "limit";
+  let closing = "";
+  let taken = 0;
+  const done: string[] = [];
   try {
     const { context } = await prepareTask({ task });
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
       set({ status: "working", step });
       await control.settle(400, 2500);
       const screen = await control.getScreen(true);
+      const said = corrections.length;
       const decision = await agentStep({
         task,
         screen: forModel(screen, screen.app === ownPackage),
@@ -186,53 +262,68 @@ export async function startTask(task: string): Promise<void> {
         ...(gateway ? { gateway } : {}),
       });
       if (stopRequested) break;
+      if (corrections.length !== said) {
+        // The person spoke while this step was being decided: it is thrown away and decided again with their words.
+        log("note", "Aplico lo que acabas de decirme.");
+        step--;
+        continue;
+      }
+      taken = step;
       if (decision.say) say(decision.say);
 
       const { action } = decision;
       const label = describe(action);
       if (action.type === "done") {
+        outcome = "done";
+        closing = decision.say ?? decision.observation;
         log("done", "Tarea terminada", decision.observation);
         break;
       }
       if (action.type === "ask_user") {
         if (!decision.say) say(decision.observation);
         set({ status: "asking" });
-        const before = corrections.length;
-        while (!stopRequested && corrections.length === before) await control.sleep(500);
-        history.push({ action: "Pregunté a la persona", result: stopRequested ? "Sin respuesta" : `Respondió: ${corrections[corrections.length - 1] ?? ""}` });
+        while (!stopRequested && corrections.length === said) await control.sleep(500);
+        record("Pregunté a la persona", stopRequested ? "Sin respuesta" : `Respondió: ${corrections[corrections.length - 1] ?? ""}`);
         continue;
       }
       const refused = refusal(action, screen);
       if (refused) {
         log("error", label, refused);
-        history.push({ action: label, result: `No ejecutada. ${refused}` });
+        record(label, `No ejecutada. ${refused}`);
         continue;
       }
       if (isWait(action)) {
-        // Waiting only observes: nothing is touched until the screen changes or the time runs out.
+        // Waiting only observes: nothing is touched until the screen changes, the time runs out or the person speaks.
         set({ status: "waiting" });
         log("wait", label, decision.observation);
-        const duration = waitMs(action);
-        if (action.type === "wait") {
-          await control.sleep(duration);
-          history.push({ action: label, result: "Tiempo cumplido" });
-        } else {
-          const changed = await control.waitForChange(duration, action.text);
-          history.push({ action: label, result: changed ? "La pantalla cambió" : "Sin cambios al agotar el tiempo" });
-        }
+        record(label, await quietWait(control, waitMs(action), action.text, action.type !== "wait"));
         continue;
       }
       const result = await control.perform({ ...action });
       log(result.ok ? "step" : "error", label, result.ok ? decision.observation : result.message);
-      history.push({ action: label, result: result.ok ? `${result.message}. Esperaba: ${decision.expected}` : `Falló. ${result.message}` });
-      if (step === settings.maxSteps) log("note", `Llegué al límite de ${settings.maxSteps} pasos y me detuve.`);
+      record(label, result.ok ? `${result.message}. Esperaba: ${decision.expected}` : `Falló. ${result.message}`);
+      if (result.ok) done.push(label);
     }
+    if (stopRequested) outcome = "stopped";
+    else if (outcome === "limit") log("note", `Llegué al límite de ${settings.maxSteps} pasos y me detuve.`);
   } catch (error) {
-    const message = explain(error);
-    log("error", message);
-    control.speak(message);
+    outcome = "error";
+    closing = explain(error);
+    log("error", closing);
+    control.speak(closing);
   } finally {
     if (stopRequested) log("note", "Tarea detenida.");
+    record(`Fin de la instrucción: ${task}`, outcome === "done" ? "Completada" : outcome === "stopped" ? "Detenida por la persona" : outcome === "error" ? "Interrumpida por un error" : "Límite de pasos");
+    const summary = [
+      closing,
+      corrections.length ? `Indicaciones durante la tarea: ${corrections.join(" | ")}` : "",
+      done.length ? `Lo que hice: ${done.join(" → ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 3000);
+    // Saved so she can recall it in later tasks and conversations.
+    rememberTask({ task, outcome, summary, steps: taken }).catch(() => log("note", "No pude guardar esta tarea en mi memoria."));
     // Lets the last spoken line finish before the session closes.
     if (voice) {
       await control.sleep(4000);

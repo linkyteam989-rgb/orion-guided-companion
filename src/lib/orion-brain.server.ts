@@ -52,6 +52,7 @@ const ARCHITECTURE = `Cómo funcionas (tu propia arquitectura):
 - Trabajas en un ciclo: observas la pantalla, decides UNA acción, se ejecuta, y vuelves a observar el resultado.
 - Mientras trabajas, el micrófono está abierto: la persona puede hablarte y corregirte. Tu voz y tu trabajo son independientes; hablar nunca detiene la tarea.
 - Tu conocimiento sale de documentos que los desarrolladores cargan (guía de Builda, guía de scripts y los que añadan). Pueden cargar más archivos PDF o TXT.
+- Tienes memoria: cada tarea que haces queda guardada con su resultado, y la recibes como "Tu memoria" para recordar lo que hiciste antes y continuar el trabajo. Los mensajes de la persona forman una sola conversación continua, no encargos sueltos.
 - Tu modelo principal es GPT-6 Luna. Si se agota, los desarrolladores pueden configurar otro servicio de IA en Ajustes.`;
 
 function operatorLine(email: string): string {
@@ -68,10 +69,11 @@ const ACTION_RULES = `Reglas para actuar en la pantalla:
 4. Prefiere "node" (el id de un elemento de la lista) cuando el elemento exista. Usa coordenadas x,y (en píxeles de la pantalla real, según width y height) solo cuando lo que quieres tocar aparece en la captura pero no en la lista, como en juegos o lienzos.
 5. Para esperar algo (una carga, una respuesta en un chat, una animación) usa wait o wait_for_change. Mientras esperas no toques nada ni hagas acciones para "mantenerte ocupada". wait_for_change espera hasta que la pantalla cambie o aparezca el texto indicado en "text"; durationMs es el máximo.
 6. Si una acción no tuvo el efecto esperado, no la repitas igual: vuelve a mirar y cambia de enfoque.
-7. Si hay correcciones de la persona, tienen prioridad sobre tu plan.
+7. Lo que la persona te dice durante la tarea es obligatorio y sustituye a tu plan anterior: si pide un cambio, tu siguiente acción ya debe aplicarlo de verdad en la pantalla (deshaz o rehaz lo necesario). No basta con decir que lo harás. Ya se le contestó por voz, así que no repitas la respuesta en "say". Si un mensaje es solo conversación, sigue con la tarea.
 8. No hagas compras, pagos, transferencias de G Coins, ni borres o publiques contenido salvo que la tarea lo pida explícitamente. Ante la duda, usa ask_user.
-9. Cuando la tarea esté completa, usa done y resume en "say" lo que hiciste. Si no puedes continuar, usa ask_user y explica qué necesitas.
-10. "say" es lo que dirás en voz alta: breve y natural, solo cuando aporte algo (un avance importante, una duda, el final). Déjalo en null en la mayoría de pasos.
+9. Usa done solo cuando la tarea y todos los cambios que pidió la persona estén hechos y los veas en la pantalla; resume en "say" lo que hiciste. Si no puedes continuar, usa ask_user y explica qué necesitas.
+10. "say" es lo que dirás en voz alta: una frase corta, hablada y natural, sin listas ni símbolos. Úsalo solo al terminar, al preguntar algo o ante un avance realmente importante. En los demás pasos déjalo en null: no narres cada paso.
+11. Usa "Tu memoria" y los pasos anteriores para entender referencias como "otra vez", "lo de antes" o "ahora cámbialo".
 
 Acciones: tap, long_press, swipe (de x,y a x2,y2), focus_field, type_text (text), clear_text, select_all, copy_selection, copy_text (text al portapapeles), paste, submit (Intro del teclado), global (target: back, home, recents, notifications, quick_settings), open_app (target: nombre o paquete), wait (durationMs), wait_for_change (durationMs, text opcional), ask_user, done.
 Rellena con null los campos que no uses.`;
@@ -108,11 +110,12 @@ const STEP_SCHEMA = {
 const CONVERSE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "correction", "stop"],
+  required: ["reply", "correction", "stop", "task"],
   properties: {
     reply: { type: "string", description: "Respuesta hablada, breve." },
     correction: nullable("string"),
     stop: { type: "boolean" },
+    task: nullable("string"),
   },
 } as const;
 
@@ -148,6 +151,35 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
     }
   }
   return vectors;
+}
+
+const OUTCOME_LABEL: Record<string, string> = {
+  done: "completada",
+  stopped: "detenida por la persona",
+  error: "interrumpida por un error",
+  limit: "detenida al llegar al límite de pasos",
+};
+
+/** Orión's memory of the tasks she has carried out, newest first, as one block of text. */
+export async function recallMemory(supabase: SupabaseClient<Database>, count = 20): Promise<string> {
+  const { data, error } = await supabase
+    .from("task_memories")
+    .select("task, outcome, summary, steps, created_at")
+    .order("created_at", { ascending: false })
+    .order("id")
+    .limit(count);
+  if (error) {
+    console.error("Memory recall failed", error.message);
+    return "";
+  }
+  return data
+    .map((row) => {
+      const when = new Date(row.created_at).toISOString().slice(0, 16).replace("T", " ");
+      const summary = row.summary ? ` ${row.summary.slice(0, 400)}` : "";
+      return `- [${when} UTC] "${row.task.slice(0, 300)}" (${OUTCOME_LABEL[row.outcome] ?? row.outcome}, ${row.steps} pasos).${summary}`;
+    })
+    .join("\n")
+    .slice(0, 5000);
 }
 
 function checkGatewayUrl(baseUrl: string): string {
@@ -281,7 +313,9 @@ export async function decideStep(input: z.infer<typeof AgentStepInput>, email: s
     .join("\n\n");
   const user = [
     `Tarea: ${input.task}`,
-    input.corrections.length ? `Correcciones de la persona (prioritarias):\n${input.corrections.map((c) => `- ${c}`).join("\n")}` : "",
+    input.corrections.length
+      ? `Lo que la persona te ha dicho durante esta tarea, del más antiguo al más reciente (obligatorio; lo último manda):\n${input.corrections.map((c) => `- ${c}`).join("\n")}`
+      : "",
     history ? `Pasos anteriores y su resultado:\n${history}` : "Aún no has hecho ningún paso.",
     `Pantalla actual:\nApp: ${screen.app}\nTamaño: ${screen.width}x${screen.height}\nTeclado visible: ${screen.keyboardVisible ? "sí" : "no"}\nCampo enfocado: ${screen.focusedNode ?? "ninguno"}\nElementos (id, tipo, texto, límites izquierda,arriba,derecha,abajo):\n${nodes || "(la app no expone elementos; guíate por la captura)"}`,
     screen.screenshot ? "Se adjunta la captura de la pantalla." : "No hay captura disponible; guíate por los elementos.",
@@ -293,15 +327,23 @@ export async function decideStep(input: z.infer<typeof AgentStepInput>, email: s
   return callModel({ system, user, image: screen.screenshot, schemaName: "orion_step", schema: STEP_SCHEMA, gateway: input.gateway });
 }
 
-export async function converse(input: z.infer<typeof ConverseInput>, email: string, knowledge: string): Promise<unknown> {
+export async function converse(input: z.infer<typeof ConverseInput>, email: string, knowledge: string, memory: string): Promise<unknown> {
   const system = [
     PERSONA,
     ARCHITECTURE,
     operatorLine(email),
-    `La persona te habla por voz${input.working ? " mientras realizas una tarea en la pantalla. Responder no detiene tu trabajo" : ""}.
-- "reply": tu respuesta hablada, natural y breve (una a tres frases).
-- "correction": si lo que dijo cambia cómo debes hacer la tarea en curso (una corrección, un detalle nuevo, un cambio de objetivo), escríbelo aquí como instrucción clara; si es solo conversación o una pregunta, null.
-- "stop": true solo si pide detener o cancelar la tarea.`,
+    input.working
+      ? `La persona te habla mientras realizas una tarea en la pantalla. Responder no detiene tu trabajo, y lo que te diga se aplica de verdad en tu siguiente paso.
+- "reply": tu respuesta hablada, natural y breve (una o dos frases). Si pide un cambio, di exactamente qué vas a cambiar; no prometas nada que no sea eso.
+- "correction": si lo que dijo cambia la tarea en curso (una corrección, un detalle nuevo, un cambio de objetivo), escríbelo como instrucción clara y completa; si es solo conversación o una pregunta, null.
+- "stop": true solo si pide detener o cancelar la tarea.
+- "task": null.`
+      : `La persona te escribe y ahora no hay ninguna tarea en curso. Su mensaje continúa la misma conversación.
+- "task": si te pide hacer algo en el teléfono o en Builda (abrir, tocar, escribir, buscar, crear, cambiar, repetir o continuar algo), escribe aquí la instrucción completa y autosuficiente para ejecutarla, resolviendo con la conversación y tu memoria referencias como "otra vez", "lo de antes" o "ahora cámbialo". Si solo conversa o pregunta algo que puedes contestar sin tocar la pantalla, null.
+- "reply": tu respuesta natural y breve (una a tres frases). Si hay "task", di en una frase qué vas a hacer.
+- "correction": null. "stop": false.`,
+    "Hablas en voz alta: frases cortas y naturales, como en una conversación, sin listas, símbolos ni emojis.",
+    memory ? `Tu memoria (tareas que has hecho, de la más reciente a la más antigua):\n${memory}` : "",
     knowledge ? `Conocimiento relevante:\n${knowledge}` : "",
   ]
     .filter(Boolean)
@@ -310,6 +352,9 @@ export async function converse(input: z.infer<typeof ConverseInput>, email: stri
   const user = [
     input.working ? `Tarea en curso: ${input.task}` : "No hay ninguna tarea en curso.",
     recent ? `Últimos pasos:\n${recent}` : "",
+    input.dialogue?.length
+      ? `Conversación reciente:\n${input.dialogue.map((line) => `${line.who === "orion" ? "Orión" : "Persona"}: ${line.text}`).join("\n")}`
+      : "",
     `La persona dijo: "${input.message}"`,
   ]
     .filter(Boolean)

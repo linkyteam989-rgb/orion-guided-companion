@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/Text";
 import { lovable, NativeSignInError } from "@/integrations/lovable";
 import { readable } from "@/lib/layout";
 import { useAccess } from "@/lib/orion/access";
-import { correct, startTask, stopTask, useAgent, type AgentStatus, type LogEntry, type LogKind } from "@/lib/orion/agent";
+import { send as sendToOrion, stopTask, useAgent, type AgentStatus, type LogEntry, type LogKind } from "@/lib/orion/agent";
 import { signOut } from "@/lib/supabase-auth";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
@@ -167,9 +167,8 @@ function Console() {
   const send = useCallback(() => {
     if (!text) return;
     setDraft("");
-    if (running) correct(text);
-    else void startTask(text);
-  }, [running, text]);
+    void sendToOrion(text);
+  }, [text]);
 
   const header = (
     <View className="items-center pb-group">
@@ -179,9 +178,9 @@ function Console() {
       </Text>
       <Text className="mt-inline text-center text-[15px] leading-[20px] text-muted-foreground">
         {running
-          ? `Paso ${agent.step}${agent.listening ? " · te escucha" : ""}`
+          ? `${agent.step > 0 ? `Paso ${agent.step}` : "Pensando"}${agent.listening ? " · te escucha" : ""}`
           : enabled
-            ? "Lista para recibir una tarea"
+            ? "Háblale o pídele una tarea"
             : "Falta activar el control de pantalla"}
       </Text>
       {!enabled ? <Setup /> : null}
@@ -194,6 +193,7 @@ function Console() {
       <View style={{ paddingTop: insets.top + 8 }} className="flex-row items-center justify-between px-margin">
         <Text style={{ fontFamily: DISPLAY, fontSize: 15, color: colors.accentText }}>Orión Infinity</Text>
         <View className="flex-row gap-stack">
+          <IconButton symbol="clock.arrow.circlepath" android="history" label="Memoria" onPress={() => router.push("/memory")} />
           <IconButton symbol="books.vertical" android="menu_book" label="Conocimiento" onPress={() => router.push("/knowledge")} />
           <IconButton symbol="gearshape" android="settings" label="Ajustes" onPress={() => router.push("/settings")} />
         </View>
@@ -206,7 +206,7 @@ function Console() {
         ListHeaderComponent={header}
         ListEmptyComponent={
           <Text className="px-margin text-center text-[15px] leading-[20px] text-muted-foreground">
-            Aquí aparecerá cada paso que dé Orión: lo que ve, lo que hace y lo que os decís.
+            Aquí aparecerá vuestra conversación y cada paso que dé Orión: lo que ve, lo que hace y lo que os decís.
           </Text>
         }
         keyboardShouldPersistTaps="handled"
@@ -222,16 +222,15 @@ function Console() {
             value={draft}
             onChangeText={setDraft}
             multiline
-            editable={enabled || running}
-            placeholder={running ? "Corrige a Orión…" : "¿Qué debe hacer Orión?"}
+            placeholder={running ? "Dile qué cambiar…" : "Escríbele a Orión…"}
             placeholderTextColor={colors.mutedForeground}
-            accessibilityLabel={running ? "Corrección para Orión" : "Tarea para Orión"}
+            accessibilityLabel={running ? "Indicación para Orión" : "Mensaje para Orión"}
             style={{ flex: 1, minHeight: 44, maxHeight: 132, paddingVertical: 11, fontSize: 17, lineHeight: 22, color: colors.foreground }}
           />
           {running && !text ? (
             <IconButton symbol="stop.fill" android="stop" label="Detener" filled onPress={stopTask} />
           ) : (
-            <IconButton symbol="arrow.up" android="arrow_upward" label={running ? "Enviar corrección" : "Empezar"} filled disabled={!text} onPress={send} />
+            <IconButton symbol="arrow.up" android="arrow_upward" label={running ? "Enviar indicación" : "Enviar"} filled disabled={!text} onPress={send} />
           )}
         </View>
       </View>
