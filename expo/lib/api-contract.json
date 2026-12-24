@@ -1014,7 +1014,7 @@
     "src/lib/orion-brain.server.ts": "sha256:2741d545d19f72109658e695b6d49180e8ed20719ff922319cf70e5c33dbb0a5",
     "src/lib/supabase-auth-api.server.ts": "sha256:c86f204e028cd834405e3e73045f139f12f423650c89774eb2a4857ccac9904e",
     "src/routes/api/public/agent-step.ts": "sha256:4e1aee903dace3f2439a66ef1e6acd2a415f1736946d304a00938a7da3901cf3",
-    "src/routes/api/public/converse.ts": "sha256:b5c0d3081b6c2565e0a421d8322be45d5e1795d3b991a00395db765f107777b3",
+    "src/routes/api/public/converse.ts": "sha256:8d9840086136c6628a8d5c22508f89f5c883c2e5d0d4b56cf20232e7545655bb",
     "src/routes/api/public/image.ts": "sha256:b8f373df4184e4f71f3d6315a0c453237d73ceac4b32c754182889fe3afa0928",
     "src/routes/api/public/knowledge.$id.ts": "sha256:58a2b8c555797fd91bae631d47b18820ce25401f969f5ce41b34c5e838410cc4",
     "src/routes/api/public/knowledge.ts": "sha256:eadc8890e03a0d114a9ecee024d39432d4214a7172ca077207959cd4e78d41f1",
