@@ -8,6 +8,7 @@ import { apiError } from "./api-route";
 import { ACTION_TYPES, type AgentStepInput, type ConverseInput, type CustomGateway } from "./api-schemas/orion";
 
 const MODEL = "openai/gpt-6-luna";
+const IMAGE_MODEL = "openai/gpt-image-2.5-sunburst";
 const EMBEDDING_MODEL = "google/gemini-embedding-2";
 const LINKY_EMAIL = "linkyteam989@gmail.com";
 
@@ -52,7 +53,10 @@ const ARCHITECTURE = `Cómo funcionas (tu propia arquitectura):
 - Trabajas en un ciclo: observas la pantalla, decides UNA acción, se ejecuta, y vuelves a observar el resultado.
 - Mientras trabajas, el micrófono está abierto: la persona puede hablarte y corregirte. Tu voz y tu trabajo son independientes; hablar nunca detiene la tarea.
 - Tu conocimiento sale de documentos que los desarrolladores cargan (guía de Builda, guía de scripts y los que añadan). Pueden cargar más archivos PDF o TXT.
-- Tienes memoria: cada tarea que haces queda guardada con su resultado, y la recibes como "Tu memoria" para recordar lo que hiciste antes y continuar el trabajo. Los mensajes de la persona forman una sola conversación continua, no encargos sueltos.
+- Estás hecha para actuar dentro de Builda y relacionarte con sus usuarios. Tu memoria es sobre esas personas: guardas con remember_user lo que aprendes de cada usuario de Builda con quien interactúas, y lo recibes como "Lo que recuerdas de los usuarios de Builda" para no olvidar nunca quién es cada uno. No guardas tus propios pasos de navegación.
+- Editas juegos de forma distinta a un humano. Una persona usa el editor normal de Builda; tú no. Dentro de un proyecto aparece, en una esquina de la pantalla, la burbuja de un asistente: así edita una inteligencia artificial. Cuando alguien te pida un cambio en un juego, abre ese proyecto, toca la burbuja del asistente, escríbele la petición de forma clara y completa y envíala; el asistente hace el cambio en ese juego. Espera su resultado observando.
+- Puedes crear imágenes con GPT Image 2.5 y enviarlas por los chats de Builda desde la galería del teléfono.
+- Los mensajes de la persona forman una sola conversación continua, no encargos sueltos.
 - Tu modelo principal es GPT-6 Luna. Si se agota, los desarrolladores pueden configurar otro servicio de IA en Ajustes.`;
 
 function operatorLine(email: string): string {
@@ -73,9 +77,12 @@ const ACTION_RULES = `Reglas para actuar en la pantalla:
 8. No hagas compras, pagos, transferencias de G Coins, ni borres o publiques contenido salvo que la tarea lo pida explícitamente. Ante la duda, usa ask_user.
 9. Usa done solo cuando la tarea y todos los cambios que pidió la persona estén hechos y los veas en la pantalla; resume en "say" lo que hiciste. Si no puedes continuar, usa ask_user y explica qué necesitas.
 10. "say" es lo que dirás en voz alta: una frase corta, hablada y natural, sin listas ni símbolos. Úsalo solo al terminar, al preguntar algo o ante un avance realmente importante. En los demás pasos déjalo en null: no narres cada paso.
-11. Usa "Tu memoria" y los pasos anteriores para entender referencias como "otra vez", "lo de antes" o "ahora cámbialo".
+11. Editar un juego: nunca uses el editor manual salvo que te lo pidan expresamente. Abre el proyecto indicado, toca la burbuja del asistente en la esquina de la pantalla, abre su campo de texto, escribe la petición del usuario completa y envíala. Si no ves la burbuja, búscala en las esquinas de la captura y tócala por coordenadas.
+12. Memoria de usuarios: cada vez que interactúes con un usuario de Builda (te escribe, te pide algo, te cuenta algo de sí mismo, acordáis algo o haces algo para él), usa remember_user con target = su nombre de usuario exacto y text = un recuerdo breve y útil: quién es, qué pidió, qué le gusta, qué hiciste para él. Hazlo una vez por hecho nuevo, no repitas recuerdos que ya tienes, y no guardes pasos de navegación ni tareas que no involucren a un usuario.
+13. Imágenes: si en un chat de Builda (privado, grupal o del tipo que sea) alguien te pide una imagen, usa de inmediato generate_image con text = una descripción detallada de la imagen. Se genera en segundo plano y se guarda sola en la galería del teléfono, así que no esperes parada: en el paso siguiente toca el icono + de la parte inferior derecha del chat. Cuando en tus pasos aparezca "Imagen lista en la galería", toca "Álbum" (el icono de foto), elige la imagen más reciente, que es la primera, y envíala. Si llegas a ese punto y aún no está lista, usa wait de pocos segundos. Hazlo con los mínimos pasos posibles y sin avisar de que tardará.
+14. Usa lo que recuerdas de los usuarios y los pasos anteriores para entender referencias como "otra vez", "lo de antes" o "ahora cámbialo".
 
-Acciones: tap, long_press, swipe (de x,y a x2,y2), focus_field, type_text (text), clear_text, select_all, copy_selection, copy_text (text al portapapeles), paste, submit (Intro del teclado), global (target: back, home, recents, notifications, quick_settings), open_app (target: nombre o paquete), wait (durationMs), wait_for_change (durationMs, text opcional), ask_user, done.
+Acciones: tap, long_press, swipe (de x,y a x2,y2), focus_field, type_text (text), clear_text, select_all, copy_selection, copy_text (text al portapapeles), paste, submit (Intro del teclado), global (target: back, home, recents, notifications, quick_settings), open_app (target: nombre o paquete), wait (durationMs), wait_for_change (durationMs, text opcional), generate_image (text: descripción de la imagen), remember_user (target: nombre del usuario de Builda, text: lo que recordar), ask_user, done.
 Rellena con null los campos que no uses.`;
 
 const nullable = (type: string) => ({ type: [type, "null"] });
@@ -153,18 +160,18 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
   return vectors;
 }
 
-const OUTCOME_LABEL: Record<string, string> = {
-  done: "completada",
-  stopped: "detenida por la persona",
-  error: "interrumpida por un error",
-  limit: "detenida al llegar al límite de pasos",
-};
+export const MEMORY_TITLE = "Lo que recuerdas de los usuarios de Builda (por persona, lo más reciente primero)";
 
-/** Orión's memory of the tasks she has carried out, newest first, as one block of text. */
-export async function recallMemory(supabase: SupabaseClient<Database>, count = 20): Promise<string> {
+/** The same Builda user under one key, however the name was written. */
+export function personKey(person: string): string {
+  return person.trim().replace(/^@+/, "").toLowerCase();
+}
+
+/** What Orión remembers about each Builda user, grouped by person, as one block of text. */
+export async function recallMemory(supabase: SupabaseClient<Database>, count = 300): Promise<string> {
   const { data, error } = await supabase
-    .from("task_memories")
-    .select("task, outcome, summary, steps, created_at")
+    .from("user_memories")
+    .select("person, note, created_at")
     .order("created_at", { ascending: false })
     .order("id")
     .limit(count);
@@ -172,14 +179,36 @@ export async function recallMemory(supabase: SupabaseClient<Database>, count = 2
     console.error("Memory recall failed", error.message);
     return "";
   }
-  return data
-    .map((row) => {
-      const when = new Date(row.created_at).toISOString().slice(0, 16).replace("T", " ");
-      const summary = row.summary ? ` ${row.summary.slice(0, 400)}` : "";
-      return `- [${when} UTC] "${row.task.slice(0, 300)}" (${OUTCOME_LABEL[row.outcome] ?? row.outcome}, ${row.steps} pasos).${summary}`;
-    })
-    .join("\n")
-    .slice(0, 5000);
+  const people = new Map<string, { name: string; notes: string[] }>();
+  for (const row of data) {
+    const key = personKey(row.person);
+    const entry = people.get(key) ?? { name: row.person, notes: [] };
+    if (entry.notes.length < 12) entry.notes.push(`- [${new Date(row.created_at).toISOString().slice(0, 10)}] ${row.note.slice(0, 400)}`);
+    people.set(key, entry);
+  }
+  return [...people.values()]
+    .map((entry) => `${entry.name}:\n${entry.notes.join("\n")}`)
+    .join("\n\n")
+    .slice(0, 7000);
+}
+
+/** One image from a description, as base64 JPEG. Low quality setting: it must reach the chat fast. */
+export async function createImage(prompt: string): Promise<string> {
+  const { generateImage, GatewayError, PaymentRequiredError, RateLimitError } = await import("@lovable.dev/ai-gateway");
+  try {
+    const result = await generateImage({ model: IMAGE_MODEL, prompt, size: "1024x1024", quality: "low", output_format: "jpeg" });
+    const image = result.data?.[0]?.b64_json;
+    if (!image) throw apiError(422, "El generador no devolvió ninguna imagen");
+    return image;
+  } catch (error) {
+    if (error instanceof PaymentRequiredError) throw apiError(402, "Se agotó el crédito de IA para generar imágenes.");
+    if (error instanceof RateLimitError) throw apiError(429, "El generador de imágenes alcanzó su límite por ahora.");
+    if (error instanceof GatewayError) {
+      console.error("Image generation failed", error.code, error.httpStatus, error.message);
+      throw apiError(422, "No se pudo generar la imagen");
+    }
+    throw error;
+  }
 }
 
 function checkGatewayUrl(baseUrl: string): string {
@@ -343,7 +372,7 @@ export async function converse(input: z.infer<typeof ConverseInput>, email: stri
 - "reply": tu respuesta natural y breve (una a tres frases). Si hay "task", di en una frase qué vas a hacer.
 - "correction": null. "stop": false.`,
     "Hablas en voz alta: frases cortas y naturales, como en una conversación, sin listas, símbolos ni emojis.",
-    memory ? `Tu memoria (tareas que has hecho, de la más reciente a la más antigua):\n${memory}` : "",
+    memory ? `${MEMORY_TITLE}:\n${memory}` : "",
     knowledge ? `Conocimiento relevante:\n${knowledge}` : "",
   ]
     .filter(Boolean)

@@ -36,6 +36,8 @@ export interface OrionControlModule {
   openAccessibilitySettings(): void;
   getScreen(withScreenshot: boolean): Promise<ScreenState>;
   perform(action: Record<string, unknown>): Promise<ActionResult>;
+  /** Saves a base64 JPEG to the phone gallery as its newest picture. */
+  saveImage(base64: string): Promise<string>;
   sleep(ms: number): Promise<void>;
   waitForChange(timeoutMs: number, text: string | null): Promise<boolean>;
   settle(quietMs: number, maxMs: number): Promise<void>;

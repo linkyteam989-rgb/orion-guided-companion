@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/public/converse")({
         output: ConverseOutput,
         handler: async ({ input, supabase, request }) => {
           await requireAuthorized(supabase);
-          const [knowledge, memory] = await Promise.all([retrieveKnowledge(supabase, input.message, 5), recallMemory(supabase, 20)]);
+          const [knowledge, memory] = await Promise.all([retrieveKnowledge(supabase, input.message, 5), recallMemory(supabase)]);
           return ConverseOutput.parse(await converse(input, callerEmail(request), knowledge, memory));
         },
       }),

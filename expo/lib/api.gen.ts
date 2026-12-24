@@ -118,6 +118,8 @@ export interface AgentStepOutput {
       | "open_app"
       | "wait"
       | "wait_for_change"
+      | "generate_image"
+      | "remember_user"
       | "ask_user"
       | "done"
       | "__unknown__";
@@ -134,7 +136,7 @@ export interface AgentStepOutput {
   say: string | null;
 }
 export function agentStep(input: AgentStepInput): Promise<AgentStepOutput> {
-  return api.post<AgentStepOutput>(`/api/public/agent-step`, input).then((data) => _knownEnums(data, {"props":{"action":{"props":{"type":{"enum":["tap","long_press","swipe","focus_field","type_text","clear_text","select_all","copy_selection","copy_text","paste","submit","global","open_app","wait","wait_for_change","ask_user","done"]}}}}}) as AgentStepOutput);
+  return api.post<AgentStepOutput>(`/api/public/agent-step`, input).then((data) => _knownEnums(data, {"props":{"action":{"props":{"type":{"enum":["tap","long_press","swipe","focus_field","type_text","clear_text","select_all","copy_selection","copy_text","paste","submit","global","open_app","wait","wait_for_change","generate_image","remember_user","ask_user","done"]}}}}}) as AgentStepOutput);
 }
 
 export interface ConverseInput {
@@ -182,6 +184,27 @@ export function deleteKnowledge(input: DeleteKnowledgeInput): Promise<DeleteKnow
   return api.delete<DeleteKnowledgeOutput>(`/api/public/knowledge/${encodeURIComponent(String(id))}` + "?input=" + encodeURIComponent(JSON.stringify(rest)));
 }
 
+export interface ForgetUserMemoryInput {
+  id: string;
+}
+export interface ForgetUserMemoryOutput {
+  ok: boolean;
+}
+export function forgetUserMemory(input: ForgetUserMemoryInput): Promise<ForgetUserMemoryOutput> {
+  const { id, ...rest } = input;
+  return api.delete<ForgetUserMemoryOutput>(`/api/public/people/${encodeURIComponent(String(id))}` + "?input=" + encodeURIComponent(JSON.stringify(rest)));
+}
+
+export interface GenerateImageInput {
+  prompt: string;
+}
+export interface GenerateImageOutput {
+  image: string;
+}
+export function generateImage(input: GenerateImageInput): Promise<GenerateImageOutput> {
+  return api.post<GenerateImageOutput>(`/api/public/image`, input);
+}
+
 export interface GetMeOutput {
   email: string;
   authorized: boolean;
@@ -218,6 +241,20 @@ export function listMemory(): Promise<ListMemoryOutput> {
   return api.get<ListMemoryOutput>(`/api/public/memory`).then((data) => _knownEnums(data, {"props":{"memories":{"items":{"props":{"outcome":{"enum":["done","stopped","error","limit"]}}}}}}) as ListMemoryOutput);
 }
 
+export interface ListUserMemoriesOutput {
+  people: {
+    person: string;
+    notes: {
+      id: string;
+      note: string;
+      createdAt: string;
+    }[];
+  }[];
+}
+export function listUserMemories(): Promise<ListUserMemoriesOutput> {
+  return api.get<ListUserMemoriesOutput>(`/api/public/people`);
+}
+
 export interface PrepareTaskInput {
   task: string;
 }
@@ -244,4 +281,15 @@ export interface RememberTaskOutput {
 }
 export function rememberTask(input: RememberTaskInput): Promise<RememberTaskOutput> {
   return api.post<RememberTaskOutput>(`/api/public/memory`, input).then((data) => _knownEnums(data, {"props":{"outcome":{"enum":["done","stopped","error","limit"]}}}) as RememberTaskOutput);
+}
+
+export interface RememberUserInput {
+  person: string;
+  note: string;
+}
+export interface RememberUserOutput {
+  id: string;
+}
+export function rememberUser(input: RememberUserInput): Promise<RememberUserOutput> {
+  return api.post<RememberUserOutput>(`/api/public/people`, input);
 }

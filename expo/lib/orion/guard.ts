@@ -51,6 +51,10 @@ export function refusal(action: AgentAction, screen: ScreenFacts): string | null
       return "El deslizamiento necesita un punto de inicio y uno de fin dentro de la pantalla.";
     }
   }
+  if (action.type === "generate_image" && !action.text?.trim()) return "Falta la descripción de la imagen.";
+  if (action.type === "remember_user" && (!action.target?.trim() || !action.text?.trim())) {
+    return "Falta el nombre del usuario de Builda o lo que hay que recordar de él.";
+  }
   if ((action.type === "global" || action.type === "open_app") && !action.target) return "Falta indicar el destino.";
   return null;
 }
@@ -89,6 +93,10 @@ export function describe(action: AgentAction): string {
       return `Esperar ${Math.round(waitMs(action) / 1000)} s`;
     case "wait_for_change":
       return action.text ? `Esperar a que aparezca «${action.text}»` : "Esperar a que cambie la pantalla";
+    case "generate_image":
+      return "Generar una imagen";
+    case "remember_user":
+      return `Recordar sobre ${action.target ?? "un usuario"}: ${action.text ?? ""}`;
     case "ask_user":
       return "Preguntar a la persona";
     case "done":

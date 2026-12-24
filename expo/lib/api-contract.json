@@ -295,6 +295,8 @@
                   "open_app",
                   "wait",
                   "wait_for_change",
+                  "generate_image",
+                  "remember_user",
                   "ask_user",
                   "done"
                 ]
@@ -568,6 +570,74 @@
       }
     },
     {
+      "name": "forgetUserMemory",
+      "method": "DELETE",
+      "path": "/api/public/people/$id",
+      "file": "src/routes/api/public/people.$id.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "generateImage",
+      "method": "POST",
+      "path": "/api/public/image",
+      "file": "src/routes/api/public/image.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "getMe",
       "method": "GET",
       "path": "/api/public/me",
@@ -713,6 +783,67 @@
       }
     },
     {
+      "name": "listUserMemories",
+      "method": "GET",
+      "path": "/api/public/people",
+      "file": "src/routes/api/public/people.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "person": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "note": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "note",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "person",
+                "notes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "prepareTask",
       "method": "POST",
       "path": "/api/public/task-context",
@@ -830,23 +961,68 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "rememberUser",
+      "method": "POST",
+      "path": "/api/public/people",
+      "file": "src/routes/api/public/people.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "person",
+          "note"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "sources": {
     "expo/lib/lovable-api-version.ts": "sha256:bbc28bb4d07a1e7199dd69f190bbfaac8cdd318c897aebaf1647153f5536ce16",
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
     "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
-    "src/lib/api-schemas/orion.ts": "sha256:2b6467ad511f8cac144ebff8ff9b60222819bca20d13b16919139488eea769e1",
+    "src/lib/api-schemas/orion.ts": "sha256:766ee9ba6c96b8e3991f8eca1ac687abb72bb1a2f616e3bc3cc5fe939c2fa51f",
     "src/lib/knowledge-chunk.ts": "sha256:716fddaaaafed8738f7fa3d63b3955b34f85b6caef9044df0dab9165fb2d4a85",
-    "src/lib/orion-brain.server.ts": "sha256:e6ef807356927c053902c9c83dcad8812dab323359fa51e00aad751a12fcf311",
+    "src/lib/orion-brain.server.ts": "sha256:2741d545d19f72109658e695b6d49180e8ed20719ff922319cf70e5c33dbb0a5",
     "src/lib/supabase-auth-api.server.ts": "sha256:c86f204e028cd834405e3e73045f139f12f423650c89774eb2a4857ccac9904e",
     "src/routes/api/public/agent-step.ts": "sha256:4e1aee903dace3f2439a66ef1e6acd2a415f1736946d304a00938a7da3901cf3",
     "src/routes/api/public/converse.ts": "sha256:b5c0d3081b6c2565e0a421d8322be45d5e1795d3b991a00395db765f107777b3",
+    "src/routes/api/public/image.ts": "sha256:b8f373df4184e4f71f3d6315a0c453237d73ceac4b32c754182889fe3afa0928",
     "src/routes/api/public/knowledge.$id.ts": "sha256:58a2b8c555797fd91bae631d47b18820ce25401f969f5ce41b34c5e838410cc4",
     "src/routes/api/public/knowledge.ts": "sha256:eadc8890e03a0d114a9ecee024d39432d4214a7172ca077207959cd4e78d41f1",
     "src/routes/api/public/me.ts": "sha256:beff792cf70954442ebe668877e284fcc2acf9f12956f6a5a56d44f8783f3f3a",
     "src/routes/api/public/memory.ts": "sha256:c4d8dbc048b8ed686a5b447ae30e0de05890fc70ba9461e8e6510cce270e370d",
-    "src/routes/api/public/task-context.ts": "sha256:c74522098afcc7e29d162c9bcb923123cd92a5ddc8c8f84f73e8de21b9916a47",
+    "src/routes/api/public/people.$id.ts": "sha256:ea11d8aef2e81448b88f84c1f1431528a34bc8877356b8f6cf5f9ccc4d965413",
+    "src/routes/api/public/people.ts": "sha256:5f2a40af5c3a58797a1f56e4f4ea553f7ea947a267320398169488eebf696ed4",
+    "src/routes/api/public/task-context.ts": "sha256:a3696cd9cb8231029a25efe5a307727119ea4066e7f76e52fb55633d053bbca4",
     "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
   }
 }

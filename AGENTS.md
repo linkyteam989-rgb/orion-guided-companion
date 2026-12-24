@@ -38,5 +38,6 @@ use the editor.
 - Waits are native (`sleep`, `waitForChange`, `settle`), never JS timers. Why: JS timers stop while another app is in front.
 - Model calls go through `src/lib/orion-brain.server.ts`: the built-in model, or a per-request OpenAI-compatible service whose key is stored only on the phone and never in the database.
 - Every typed message enters through `send()` in `expo/lib/orion/agent.ts`: during a task it joins `corrections` at once (a step decided before it is discarded), otherwise `converse` decides between talk and a new task. Why: messages are one conversation, and a change the person asks for must reach the next step.
-- Each finished task is saved to `task_memories` through `rememberTask`; `recallMemory` adds the recent ones to the task context and to `converse`. Why: Orión must remember what she did across tasks and app restarts.
+- Memory is per Builda user: the `remember_user` action saves a note to `user_memories` through `rememberUser`, and `recallMemory` adds them, grouped by person, to the task context and to `converse`. Tasks themselves are not saved. Why: Orión exists to interact with Builda users and must never forget who one is.
+- `generate_image` runs beside the step loop (`makeImage` in `agent.ts`): the server makes the image, the native `saveImage` puts it in the gallery, and the model sends it through the chat's album picker. Why: the person asking in chat must not wait on a blocked loop.
 - Access is the `allowed_emails` table checked by `is_authorized()`; every phone operation calls `requireAuthorized`.

@@ -48,6 +48,8 @@ export const ACTION_TYPES = [
   "open_app",
   "wait",
   "wait_for_change",
+  "generate_image",
+  "remember_user",
   "ask_user",
   "done",
 ] as const;
@@ -106,6 +108,16 @@ export const ConverseOutput = z.object({
   stop: z.boolean(),
   // Set when no task is running and the message asks Orión to do something on the phone: the full instruction to carry out.
   task: z.string().nullable().optional(),
+});
+
+// What Orión keeps about one Builda user she interacted with.
+export const RememberUserInput = z.object({
+  person: z.string().trim().min(1).max(80),
+  note: z.string().trim().min(1).max(2000),
+});
+
+export const GenerateImageInput = z.object({
+  prompt: z.string().trim().min(1).max(2000),
 });
 
 export const MEMORY_OUTCOMES = ["done", "stopped", "error", "limit"] as const;

@@ -1,37 +1,46 @@
 import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, View } from "react-native";
+import { Alert, FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassButton } from "@/components/ui/GlassButton";
 import { Text } from "@/components/ui/Text";
-import { listMemory, type ListMemoryOutput } from "@/lib/api.gen";
+import { forgetUserMemory, listUserMemories, type ListUserMemoriesOutput } from "@/lib/api.gen";
 import { readable } from "@/lib/layout";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 
-type Memory = ListMemoryOutput["memories"][number];
+type Person = ListUserMemoriesOutput["people"][number];
 
-const OUTCOME: Record<string, string> = {
-  done: "Completada",
-  stopped: "Detenida",
-  error: "Interrumpida por un error",
-  limit: "Llegó al límite de pasos",
-};
-
+// Orión's memory of the Builda users she interacts with, one group per person.
 export default function MemoryScreen() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const [memories, setMemories] = useState<Memory[] | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
     setFailed(false);
-    listMemory()
-      .then((result) => setMemories(result.memories))
+    listUserMemories()
+      .then((result) => setPeople(result.people))
       .catch(() => setFailed(true));
   }, []);
   useEffect(load, [load]);
+
+  const forget = (person: string, id: string) => {
+    Alert.alert("Borrar este recuerdo", `Orión olvidará esto sobre ${person}. No se puede deshacer.`, [
+      { text: "Cancelar", style: "cancel" },
+      {
+        text: "Borrar",
+        style: "destructive",
+        onPress: () => {
+          forgetUserMemory({ id })
+            .then(load)
+            .catch(() => Alert.alert("No se pudo borrar el recuerdo", "Inténtalo de nuevo."));
+        },
+      },
+    ]);
+  };
 
   if (failed) {
     return (
@@ -41,7 +50,7 @@ export default function MemoryScreen() {
       </View>
     );
   }
-  if (memories === null) {
+  if (people === null) {
     return (
       <View className="flex-1 gap-item bg-background px-margin pt-inset">
         {[0, 1, 2].map((row) => (
@@ -53,42 +62,48 @@ export default function MemoryScreen() {
   return (
     <FlatList
       className="flex-1 bg-background"
-      data={memories}
-      keyExtractor={(memory) => memory.id}
+      data={people}
+      keyExtractor={(person) => person.person}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ ...readable, paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 32 }}
       ListHeaderComponent={
         <Text className="pb-inset text-[15px] leading-[20px] text-muted-foreground">
-          Las tareas que Orión ha realizado. Las recuerda en cada conversación y tarea nueva.
+          Lo que Orión recuerda de cada usuario de Builda con quien ha interactuado.
         </Text>
       }
       ListEmptyComponent={
         <Text className="pt-pause text-center text-[17px] leading-[22px] text-muted-foreground">
-          Aquí aparecerá cada tarea que Orión realice, con lo que hizo y cómo terminó.
+          Aquí aparecerá cada usuario de Builda con quien Orión interactúe, con lo que recuerda de esa persona.
         </Text>
       }
-      ItemSeparatorComponent={() => <View className="ml-[36px] h-hairline bg-border" />}
+      ItemSeparatorComponent={() => <View className="h-hairline bg-border" />}
       renderItem={({ item }) => (
-        <View className="flex-row gap-item py-stack">
-          <View className="w-[24px] items-center pt-[2px]">
-            <SymbolView
-              {...symbolProps(item.outcome === "done" ? "checkmark.circle" : "circle", { android: (item.outcome === "done" ? "check_circle" : "circle") as never })}
-              size={20}
-              tintColor={item.outcome === "done" ? colors.accentText : colors.mutedForeground}
-            />
-          </View>
-          <View className="flex-1">
-            <Text className="text-[17px] leading-[22px]">{item.task}</Text>
-            <Text className="mt-inline text-[13px] leading-[18px] text-muted-foreground">
-              {new Date(item.createdAt).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} ·{" "}
-              {OUTCOME[item.outcome] ?? "Completada"} · {item.steps} pasos
+        <View className="py-stack">
+          <View className="flex-row items-center gap-item">
+            <SymbolView {...symbolProps("person.circle", { android: "account_circle" as never })} size={22} tintColor={colors.accentText} />
+            <Text className="flex-1 text-[17px] font-semibold leading-[22px]">{item.person}</Text>
+            <Text className="text-[13px] leading-[18px] text-muted-foreground">
+              {item.notes.length} {item.notes.length === 1 ? "recuerdo" : "recuerdos"}
             </Text>
-            {item.summary ? (
-              <Text numberOfLines={6} className="mt-inline text-[15px] leading-[20px] text-muted-foreground">
-                {item.summary}
-              </Text>
-            ) : null}
           </View>
+          {item.notes.map((note) => (
+            <View key={note.id} className="ml-[34px] flex-row items-center gap-item">
+              <View className="flex-1 py-inline">
+                <Text className="text-[15px] leading-[20px]">{note.note}</Text>
+                <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                  {new Date(note.createdAt).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Borrar recuerdo de ${item.person}`}
+                onPress={() => forget(item.person, note.id)}
+                className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60"
+              >
+                <SymbolView {...symbolProps("trash", { android: "delete" as never })} size={18} tintColor={colors.mutedForeground} />
+              </Pressable>
+            </View>
+          ))}
         </View>
       )}
     />

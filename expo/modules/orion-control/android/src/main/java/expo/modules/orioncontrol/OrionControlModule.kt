@@ -1,16 +1,25 @@
 package expo.modules.orioncontrol
 
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Base64
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 class ServiceOffException : CodedException("ERR_ORION_SERVICE_OFF", "El control de pantalla de Orión no está activado", null)
+
+class ImageSaveException : CodedException("ERR_ORION_IMAGE", "No se pudo guardar la imagen en la galería", null)
 
 // The bridge between the app's agent loop and Orión's Android services.
 class OrionControlModule : Module() {
@@ -51,6 +60,33 @@ class OrionControlModule : Module() {
 
     AsyncFunction("perform") Coroutine { action: Map<String, Any?> ->
       service.perform(action)
+    }
+
+    // Puts a generated image in the gallery as its newest picture, so a chat's album picker shows it first.
+    AsyncFunction("saveImage") Coroutine { base64: String ->
+      val resolver = context.contentResolver
+      withContext(Dispatchers.IO) {
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val now = System.currentTimeMillis()
+        val values = ContentValues().apply {
+          put(MediaStore.Images.Media.DISPLAY_NAME, "orion_$now.jpg")
+          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+          put(MediaStore.Images.Media.DATE_ADDED, now / 1000)
+          put(MediaStore.Images.Media.DATE_MODIFIED, now / 1000)
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Images.Media.DATE_TAKEN, now)
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Orion")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+          }
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw ImageSaveException()
+        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw ImageSaveException()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+          resolver.update(uri, ready, null, null)
+        }
+        uri.toString()
+      }
     }
 
     // Timers in JS stop when the app is in the background, so waiting happens here.

@@ -1,11 +1,12 @@
 // Orión's working loop: look at the screen, decide one action, do it, look again.
 // Voice runs beside it: what the person says is answered on its own and never pauses the loop.
 // Everything the person says belongs to one conversation: while a task runs it changes that task, and between tasks
-// Orión decides whether it is talk or a new instruction. Each finished task is saved to her memory.
+// Orión decides whether it is talk or a new instruction. What she learns about a Builda user is saved to her memory
+// of that person; an image someone asks for is generated beside the loop and lands in the phone gallery.
 import { useSyncExternalStore } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 
-import { agentStep, ApiError, converse, prepareTask, rememberTask } from "@/lib/api.gen";
+import { agentStep, ApiError, converse, generateImage, prepareTask, rememberUser } from "@/lib/api.gen";
 import { OrionControl, type ScreenState } from "@/modules/orion-control";
 
 import { describe, isWait, refusal, waitMs } from "./guard";
@@ -43,6 +44,8 @@ let stopRequested = false;
 let corrections: string[] = [];
 let history: StepRecord[] = [];
 let gateway: GatewayChoice | undefined;
+let imageBusy = false;
+let imageEvents = 0;
 let dialogue: { who: "persona" | "orion"; text: string }[] = [];
 
 function remember(who: "persona" | "orion", text: string) {
@@ -95,6 +98,23 @@ function explain(error: unknown): string {
     return "Orión no pudo pensar el siguiente paso.";
   }
   return "No se pudo conectar con el servidor de Orión.";
+}
+
+/** Generates the image beside the loop, so Orión keeps opening the chat's album meanwhile, and saves it to the gallery. */
+async function makeImage(control: NonNullable<typeof OrionControl>, prompt: string) {
+  try {
+    const { image } = await generateImage({ prompt: prompt.slice(0, 2000) });
+    await control.saveImage(image);
+    record("Imagen generada", "Imagen lista en la galería: es la más reciente. Entra en Álbum desde el + del chat, elígela y envíala.");
+    log("note", "Imagen lista en la galería");
+  } catch (error) {
+    const why = error instanceof ApiError ? explain(error) : "No se pudo guardar la imagen en la galería.";
+    record("Imagen generada", `Falló, no hay imagen que enviar. ${why}`);
+    log("error", why);
+  } finally {
+    imageBusy = false;
+    imageEvents++;
+  }
 }
 
 /** Blanks Orión's own control panel so she never taps her own Stop button. */
@@ -204,8 +224,10 @@ type Outcome = "done" | "stopped" | "error" | "limit";
 /** Waits by observing only. Ends early when the person says something or asks to stop. */
 async function quietWait(control: NonNullable<typeof OrionControl>, total: number, text: string | null, untilChange: boolean): Promise<string> {
   const said = corrections.length;
+  const images = imageEvents;
   let left = total;
   while (left > 0) {
+    if (imageEvents !== images) return "Interrumpí la espera: hay novedades de la imagen";
     if (stopRequested || corrections.length !== said) return "Interrumpí la espera porque la persona habló";
     const part = Math.min(left, 1000);
     if (untilChange) {
@@ -244,8 +266,6 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
 
   let outcome: Outcome = "limit";
   let closing = "";
-  let taken = 0;
-  const done: string[] = [];
   try {
     const { context } = await prepareTask({ task });
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
@@ -268,7 +288,6 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
         step--;
         continue;
       }
-      taken = step;
       if (decision.say) say(decision.say);
 
       const { action } = decision;
@@ -292,6 +311,28 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
         record(label, `No ejecutada. ${refused}`);
         continue;
       }
+      if (action.type === "remember_user") {
+        try {
+          await rememberUser({ person: (action.target ?? "").trim().slice(0, 80), note: (action.text ?? "").trim().slice(0, 2000) });
+          log("note", label);
+          record(label, "Guardado en tu memoria de ese usuario");
+        } catch {
+          log("error", label, "No se pudo guardar el recuerdo.");
+          record(label, "No se pudo guardar el recuerdo");
+        }
+        continue;
+      }
+      if (action.type === "generate_image") {
+        if (imageBusy) {
+          record(label, "Ya hay una imagen generándose; espera a que esté lista");
+          continue;
+        }
+        imageBusy = true;
+        log("note", "Generando imagen…", action.text ?? "");
+        record(label, "La imagen se está generando en segundo plano. Mientras tanto abre el + del chat; no elijas nada en Álbum hasta ver «Imagen lista en la galería» en tus pasos.");
+        void makeImage(control, action.text ?? "");
+        continue;
+      }
       if (isWait(action)) {
         // Waiting only observes: nothing is touched until the screen changes, the time runs out or the person speaks.
         set({ status: "waiting" });
@@ -302,7 +343,6 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       const result = await control.perform({ ...action });
       log(result.ok ? "step" : "error", label, result.ok ? decision.observation : result.message);
       record(label, result.ok ? `${result.message}. Esperaba: ${decision.expected}` : `Falló. ${result.message}`);
-      if (result.ok) done.push(label);
     }
     if (stopRequested) outcome = "stopped";
     else if (outcome === "limit") log("note", `Llegué al límite de ${settings.maxSteps} pasos y me detuve.`);
@@ -314,16 +354,6 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
   } finally {
     if (stopRequested) log("note", "Tarea detenida.");
     record(`Fin de la instrucción: ${task}`, outcome === "done" ? "Completada" : outcome === "stopped" ? "Detenida por la persona" : outcome === "error" ? "Interrumpida por un error" : "Límite de pasos");
-    const summary = [
-      closing,
-      corrections.length ? `Indicaciones durante la tarea: ${corrections.join(" | ")}` : "",
-      done.length ? `Lo que hice: ${done.join(" → ")}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n")
-      .slice(0, 3000);
-    // Saved so she can recall it in later tasks and conversations.
-    rememberTask({ task, outcome, summary, steps: taken }).catch(() => log("note", "No pude guardar esta tarea en mi memoria."));
     // Lets the last spoken line finish before the session closes.
     if (voice) {
       await control.sleep(4000);
