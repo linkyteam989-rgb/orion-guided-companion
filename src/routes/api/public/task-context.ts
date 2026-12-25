@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
 import { apiHandlers, apiPost } from "@/lib/api-route";
-import { MEMORY_TITLE, recallMemory, requireAuthorized, retrieveKnowledge } from "@/lib/orion-brain.server";
+import { MEMORY_TITLE, recallMemory, requireAuthorized } from "@/lib/orion-brain.server";
 
 export const Route = createFileRoute("/api/public/task-context")({
   server: {
@@ -13,9 +13,10 @@ export const Route = createFileRoute("/api/public/task-context")({
         output: z.object({ context: z.string() }),
         handler: async ({ input, supabase }) => {
           await requireAuthorized(supabase);
-          const [knowledge, memory] = await Promise.all([retrieveKnowledge(supabase, input.task, 8), recallMemory(supabase)]);
+          // The documents themselves are added whole on the server at every step; the phone only carries the memory.
+          const memory = await recallMemory(supabase);
           const remembered = memory ? `${MEMORY_TITLE}:\n${memory}` : "";
-          return { context: [remembered, knowledge].filter(Boolean).join("\n\n") };
+          return { context: remembered };
         },
       }),
     ),

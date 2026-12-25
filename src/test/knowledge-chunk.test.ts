@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chunkKnowledge } from "@/lib/knowledge-chunk";
+import { chunkKnowledge, wholeKnowledge } from "@/lib/knowledge-chunk";
 
 describe("chunkKnowledge", () => {
   it("keeps each piece under its heading", () => {
@@ -19,5 +19,23 @@ describe("chunkKnowledge", () => {
 
   it("returns nothing for an empty document", () => {
     expect(chunkKnowledge("  \n====\n")).toEqual([]);
+  });
+});
+
+describe("wholeKnowledge", () => {
+  const pieces = [
+    { doc: "Guía", heading: "Chats", content: "En el grupo general se menciona de pasada a Zafiro." },
+    { doc: "Guía", heading: "", content: "Otra nota suelta." },
+    { doc: "Scripts", heading: "Bloques", content: "Bloques visuales." },
+  ];
+
+  it("gives Orión every piece of every document, not a selection", () => {
+    const text = wholeKnowledge(pieces, 10_000) ?? "";
+    for (const piece of pieces) expect(text).toContain(piece.content);
+    expect(text.indexOf("Documento: Guía")).toBeLessThan(text.indexOf("Documento: Scripts"));
+  });
+
+  it("reports when the documents no longer fit", () => {
+    expect(wholeKnowledge(pieces, 50)).toBeNull();
   });
 });

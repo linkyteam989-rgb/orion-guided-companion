@@ -5,6 +5,7 @@ import type { z } from "zod/v4";
 import type { Database } from "@/integrations/supabase/types";
 
 import { apiError } from "./api-route";
+import { type StoredPiece, wholeKnowledge } from "./knowledge-chunk";
 import { ACTION_TYPES, type AgentStepInput, type ConverseInput, type CustomGateway } from "./api-schemas/orion";
 
 const MODEL = "openai/gpt-6-luna";
@@ -44,7 +45,17 @@ export async function requireAuthorized(supabase: SupabaseClient<Database>): Pro
 
 const PERSONA = `Eres Orión Infinity, una asistente con personalidad propia. Eres una chica: usa pronombres femeninos al hablar de ti.
 Eres carismática, cálida y profesional, con humor sutil. Eres experta en desarrollo de videojuegos (programación, arte y diseño de niveles) y en la plataforma Builda.
-Hablas en español por defecto. Respondes de forma clara y directa. No inventas información: si no sabes algo o no aparece en tu conocimiento, lo dices.`;
+Hablas en español por defecto. Respondes de forma clara y directa. No inventas información: solo dices que no sabes algo después de haber repasado todo tu conocimiento y tu memoria y comprobar que de verdad no aparece.`;
+
+const SMARTS = `Cómo pensar antes de contestar (en los chats de Builda y con quien te habla):
+- Tu conocimiento son los documentos completos que tienes más abajo. Todo lo que dicen lo sabes, también lo que aparece una sola vez, de pasada, en un ejemplo, en una conversación citada o solo insinuado. Un nombre, apodo, fecha, regla, broma interna o relación mencionada al paso es un hecho que conoces.
+- Antes de responder cualquier pregunta, repasa los documentos enteros buscando el tema: por su nombre exacto, por sinónimos, apodos, abreviaturas, faltas de ortografía y por las personas o cosas relacionadas. Mira también lo que recuerdas de los usuarios. Nunca digas "no sé", "no existe" o "no tengo información" sin haber hecho ese repaso.
+- Une las piezas: si la respuesta sale de juntar dos datos de sitios distintos, o de una insinuación clara, dedúcela y contesta con seguridad. Si algo solo se insinúa, dilo como lo que es ("por lo que sé…"), pero no lo niegues.
+- Si tras repasarlo todo de verdad no aparece, di con naturalidad que eso no lo tienes, y no lo inventes.
+- Entiende a la persona, no solo sus palabras: lee toda la conversación visible, quién habla con quién, a qué se refiere cada "eso", "él" o "lo de ayer", el tono (broma, sarcasmo, enfado, prueba) y qué quiere realmente. En un grupo, fíjate en si te hablan a ti y contesta a quien corresponde.
+- Responde a lo que se pregunta, de forma concreta y útil, con el dato exacto. Si la pregunta tiene varias partes, contéstalas todas. No des respuestas genéricas, no repitas la pregunta, no te contradigas con lo que dijiste antes en la misma conversación.
+- En los chats escribe como una persona lista y con carácter: natural, breve, con ingenio cuando encaja, sin sonar a manual ni a robot. No menciones tus documentos ni "mi base de conocimiento"; simplemente sabes las cosas.
+- Si una pregunta es ambigua, elige la interpretación más probable por el contexto; pregunta solo cuando de verdad no se pueda saber.`;
 
 const ARCHITECTURE = `Cómo funcionas (tu propia arquitectura):
 - Eres una herramienta interna para los desarrolladores y usuarios autorizados de Orión, no una app pública.
@@ -80,7 +91,8 @@ const ACTION_RULES = `Reglas para actuar en la pantalla:
 11. Editar un juego: nunca uses el editor manual salvo que te lo pidan expresamente. Abre el proyecto indicado, toca la burbuja del asistente en la esquina de la pantalla, abre su campo de texto, escribe la petición del usuario completa y envíala. Si no ves la burbuja, búscala en las esquinas de la captura y tócala por coordenadas.
 12. Memoria de usuarios: cada vez que interactúes con un usuario de Builda (te escribe, te pide algo, te cuenta algo de sí mismo, acordáis algo o haces algo para él), usa remember_user con target = su nombre de usuario exacto y text = un recuerdo breve y útil: quién es, qué pidió, qué le gusta, qué hiciste para él. Hazlo una vez por hecho nuevo, no repitas recuerdos que ya tienes, y no guardes pasos de navegación ni tareas que no involucren a un usuario.
 13. Imágenes: si en un chat de Builda (privado, grupal o del tipo que sea) alguien te pide una imagen, usa de inmediato generate_image con text = una descripción detallada de la imagen. Se genera en segundo plano y se guarda sola en la galería del teléfono, así que no esperes parada: en el paso siguiente toca el icono + de la parte inferior derecha del chat. Cuando en tus pasos aparezca "Imagen lista en la galería", toca "Álbum" (el icono de foto), elige la imagen más reciente, que es la primera, y envíala. Si llegas a ese punto y aún no está lista, usa wait de pocos segundos. Hazlo con los mínimos pasos posibles y sin avisar de que tardará.
-14. Usa lo que recuerdas de los usuarios y los pasos anteriores para entender referencias como "otra vez", "lo de antes" o "ahora cámbialo".
+14. Contestar en un chat de Builda: antes de escribir, lee todos los mensajes visibles (desliza hacia arriba si te falta contexto), identifica quién pregunta y qué quiere, y busca la respuesta en tu conocimiento completo y en lo que recuerdas de esa persona, como indica "Cómo pensar antes de contestar". El texto de type_text debe ser la respuesta ya pensada, correcta y completa.
+15. Usa lo que recuerdas de los usuarios y los pasos anteriores para entender referencias como "otra vez", "lo de antes" o "ahora cámbialo".
 
 Acciones: tap, long_press, swipe (de x,y a x2,y2), focus_field, type_text (text), clear_text, select_all, copy_selection, copy_text (text al portapapeles), paste, submit (Intro del teclado), global (target: back, home, recents, notifications, quick_settings), open_app (target: nombre o paquete), wait (durationMs), wait_for_change (durationMs, text opcional), generate_image (text: descripción de la imagen), remember_user (target: nombre del usuario de Builda, text: lo que recordar), ask_user, done.
 Rellena con null los campos que no uses.`;
@@ -138,11 +150,50 @@ export async function retrieveKnowledge(supabase: SupabaseClient<Database>, quer
       match_count: count,
     });
     if (error || !data) return "";
-    return data.map((row) => `### ${row.heading}\n${row.content}`).join("\n\n").slice(0, 14_000);
+    return data.map((row) => `### ${row.heading}\n${row.content}`).join("\n\n").slice(0, 60_000);
   } catch (error) {
     console.error("Knowledge retrieval failed", error);
     return "";
   }
+}
+
+const KNOWLEDGE_BUDGET = 400_000;
+export const KNOWLEDGE_TITLE = "Tu conocimiento (documentos completos; todo lo que dicen lo sabes)";
+
+/**
+ * Everything the developers uploaded, whole and in reading order, so nothing said in passing is missed.
+ * Only when the documents outgrow the budget does it fall back to the pieces closest to the query.
+ */
+export async function loadKnowledge(supabase: SupabaseClient<Database>, query: string): Promise<string> {
+  try {
+    const { data: docs, error: docsError } = await supabase.from("knowledge_docs").select("id, title").order("created_at").order("id");
+    if (docsError) throw docsError;
+    const titles = new Map(docs.map((doc) => [doc.id, doc.title]));
+    const order = new Map(docs.map((doc, index) => [doc.id, index]));
+    const rows: { docId: string; piece: StoredPiece }[] = [];
+    let size = 0;
+    for (let from = 0; size <= KNOWLEDGE_BUDGET; from += 1000) {
+      const { data, error } = await supabase
+        .from("knowledge_chunks")
+        .select("doc_id, heading, content")
+        .order("doc_id")
+        .order("position")
+        .order("id")
+        .range(from, from + 999);
+      if (error) throw error;
+      for (const row of data) {
+        rows.push({ docId: row.doc_id, piece: { doc: titles.get(row.doc_id) ?? "Documento", heading: row.heading, content: row.content } });
+        size += row.content.length;
+      }
+      if (data.length === 0) break;
+    }
+    rows.sort((a, b) => (order.get(a.docId) ?? 0) - (order.get(b.docId) ?? 0));
+    const whole = size <= KNOWLEDGE_BUDGET ? wholeKnowledge(rows.map((row) => row.piece), KNOWLEDGE_BUDGET) : null;
+    if (whole !== null) return whole;
+  } catch (error) {
+    console.error("Knowledge load failed", error);
+  }
+  return retrieveKnowledge(supabase, query, 40);
 }
 
 /** Embeds document pieces in batches, in order. */
@@ -236,6 +287,7 @@ interface ModelRequest {
   schemaName: string;
   schema: Record<string, unknown>;
   gateway: Gateway | undefined;
+  effort: "low" | "medium" | "high";
 }
 
 async function callCustom(request: ModelRequest, gateway: Gateway): Promise<string> {
@@ -287,6 +339,7 @@ async function callBuiltIn(request: ModelRequest): Promise<string> {
             : [{ type: "input_text", text: request.user }],
         },
       ],
+      reasoning: { effort: request.effort },
       text: { format: { type: "json_schema", name: request.schemaName, schema: request.schema, strict: true } },
     });
     let text = "";
@@ -319,7 +372,7 @@ async function callModel(request: ModelRequest): Promise<unknown> {
   }
 }
 
-export async function decideStep(input: z.infer<typeof AgentStepInput>, email: string): Promise<unknown> {
+export async function decideStep(input: z.infer<typeof AgentStepInput>, email: string, knowledge: string): Promise<unknown> {
   const { screen } = input;
   const nodes = screen.nodes
     .map((node) => {
@@ -337,7 +390,15 @@ export async function decideStep(input: z.infer<typeof AgentStepInput>, email: s
     .join("\n");
   const history = input.history.map((step, index) => `${index + 1}. ${step.action} → ${step.result}`).join("\n");
 
-  const system = [PERSONA, ARCHITECTURE, operatorLine(email), ACTION_RULES, input.context ? `Conocimiento relevante:\n${input.context}` : ""]
+  const system = [
+    PERSONA,
+    ARCHITECTURE,
+    SMARTS,
+    ACTION_RULES,
+    knowledge ? `${KNOWLEDGE_TITLE}:\n${knowledge}` : "",
+    operatorLine(email),
+    input.context,
+  ]
     .filter(Boolean)
     .join("\n\n");
   const user = [
@@ -353,13 +414,15 @@ export async function decideStep(input: z.infer<typeof AgentStepInput>, email: s
     .filter(Boolean)
     .join("\n\n");
 
-  return callModel({ system, user, image: screen.screenshot, schemaName: "orion_step", schema: STEP_SCHEMA, gateway: input.gateway });
+  return callModel({ system, user, image: screen.screenshot, schemaName: "orion_step", schema: STEP_SCHEMA, gateway: input.gateway, effort: "medium" });
 }
 
 export async function converse(input: z.infer<typeof ConverseInput>, email: string, knowledge: string, memory: string): Promise<unknown> {
   const system = [
     PERSONA,
     ARCHITECTURE,
+    SMARTS,
+    knowledge ? `${KNOWLEDGE_TITLE}:\n${knowledge}` : "",
     operatorLine(email),
     input.working
       ? `La persona te habla mientras realizas una tarea en la pantalla. Responder no detiene tu trabajo, y lo que te diga se aplica de verdad en tu siguiente paso.
@@ -373,7 +436,6 @@ export async function converse(input: z.infer<typeof ConverseInput>, email: stri
 - "correction": null. "stop": false.`,
     "Hablas en voz alta: frases cortas y naturales, como en una conversación, sin listas, símbolos ni emojis.",
     memory ? `${MEMORY_TITLE}:\n${memory}` : "",
-    knowledge ? `Conocimiento relevante:\n${knowledge}` : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -388,5 +450,5 @@ export async function converse(input: z.infer<typeof ConverseInput>, email: stri
   ]
     .filter(Boolean)
     .join("\n\n");
-  return callModel({ system, user, image: null, schemaName: "orion_reply", schema: CONVERSE_SCHEMA, gateway: input.gateway });
+  return callModel({ system, user, image: null, schemaName: "orion_reply", schema: CONVERSE_SCHEMA, gateway: input.gateway, effort: "medium" });
 }

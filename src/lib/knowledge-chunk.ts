@@ -58,3 +58,21 @@ export function chunkKnowledge(text: string): KnowledgeChunk[] {
   flush();
   return chunks;
 }
+
+export interface StoredPiece {
+  doc: string;
+  heading: string;
+  content: string;
+}
+
+/** Every stored piece, grouped under its document in reading order, or null when together they exceed the budget. */
+export function wholeKnowledge(pieces: StoredPiece[], budget: number): string | null {
+  const docs = new Map<string, string[]>();
+  for (const piece of pieces) {
+    const parts = docs.get(piece.doc) ?? [];
+    parts.push(piece.heading ? `### ${piece.heading}\n${piece.content}` : piece.content);
+    docs.set(piece.doc, parts);
+  }
+  const text = [...docs.entries()].map(([doc, parts]) => `===== Documento: ${doc} =====\n${parts.join("\n\n")}`).join("\n\n");
+  return text.length > budget ? null : text;
+}
