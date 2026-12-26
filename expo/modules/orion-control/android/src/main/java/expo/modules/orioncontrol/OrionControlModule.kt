@@ -67,7 +67,7 @@ class OrionControlModule : Module() {
       val result = HashMap<String, Any?>(current.perform(action))
       if (result["ok"] == true && REACTING.contains(action["type"] as? String ?: "")) {
         val deadline = SystemClock.uptimeMillis() + 1500
-        while (current.changeCount == before && SystemClock.uptimeMillis() < deadline) delay(60)
+        while (current.changeCount == before && SystemClock.uptimeMillis() < deadline) delay(30)
         result["changed"] = current.changeCount != before
       }
       result
@@ -128,9 +128,9 @@ class OrionControlModule : Module() {
     AsyncFunction("settle") Coroutine { quietMs: Int, maxMs: Int ->
       val deadline = SystemClock.uptimeMillis() + maxMs.toLong().coerceIn(100, 30000)
       while (SystemClock.uptimeMillis() < deadline) {
-        delay(120)
         val live = OrionAccessibilityService.instance ?: break
         if (SystemClock.uptimeMillis() - live.lastChangeAt >= quietMs) break
+        delay(40)
       }
     }
 

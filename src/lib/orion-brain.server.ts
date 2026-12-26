@@ -166,7 +166,12 @@ export const KNOWLEDGE_TITLE = "Tu conocimiento (documentos completos; todo lo q
  * Everything the developers uploaded, whole and in reading order, so nothing said in passing is missed.
  * Only when the documents outgrow the budget does it fall back to the pieces closest to the query.
  */
+// The whole documents are the same for every authorized caller, so a step does not reread them from the database each time.
+let wholeCache: { at: number; text: string } | null = null;
+const WHOLE_TTL_MS = 30_000;
+
 export async function loadKnowledge(supabase: SupabaseClient<Database>, query: string): Promise<string> {
+  if (wholeCache && Date.now() - wholeCache.at < WHOLE_TTL_MS) return wholeCache.text;
   try {
     const { data: docs, error: docsError } = await supabase.from("knowledge_docs").select("id, title").order("created_at").order("id");
     if (docsError) throw docsError;
@@ -191,7 +196,10 @@ export async function loadKnowledge(supabase: SupabaseClient<Database>, query: s
     }
     rows.sort((a, b) => (order.get(a.docId) ?? 0) - (order.get(b.docId) ?? 0));
     const whole = size <= KNOWLEDGE_BUDGET ? wholeKnowledge(rows.map((row) => row.piece), KNOWLEDGE_BUDGET) : null;
-    if (whole !== null) return whole;
+    if (whole !== null) {
+      wholeCache = { at: Date.now(), text: whole };
+      return whole;
+    }
   } catch (error) {
     console.error("Knowledge load failed", error);
   }
