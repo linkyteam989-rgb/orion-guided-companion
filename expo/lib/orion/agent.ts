@@ -47,6 +47,7 @@ let history: StepRecord[] = [];
 let gateway: GatewayChoice | undefined;
 let imageBusy = false;
 let imageEvents = 0;
+let run = 0;
 let dialogue: { who: "persona" | "orion"; text: string }[] = [];
 
 function remember(who: "persona" | "orion", text: string) {
@@ -103,13 +104,17 @@ function explain(error: unknown): string {
 
 /** Generates the image beside the loop, so Orión keeps opening the chat's album meanwhile, and saves it to the gallery. */
 async function makeImage(control: NonNullable<typeof OrionControl>, prompt: string) {
+  const mine = run;
   try {
     const { image } = await generateImage({ prompt: prompt.slice(0, 2000) });
     await control.saveImage(image);
+    // An image that arrives after its task ended is not announced to the next task, which never asked for it.
+    if (mine !== run) return;
     record("Imagen generada", "Imagen lista en la galería: es la más reciente. Entra en Álbum desde el + del chat, elígela y envíala.");
     log("note", "Imagen lista en la galería");
   } catch (error) {
     const why = error instanceof ApiError ? explain(error) : "No se pudo guardar la imagen en la galería.";
+    if (mine !== run) return;
     record("Imagen generada", `Falló, no hay imagen que enviar. ${why}`);
     log("error", why);
   } finally {
@@ -221,6 +226,8 @@ export async function send(message: string): Promise<void> {
   await runTask(control, task.slice(0, 4000), reply);
 }
 
+const ENDED = "Fin de una instrucción anterior";
+
 type Outcome = "done" | "stopped" | "error" | "limit";
 
 /** Waits by observing only. Ends early when the person says something or asks to stop. */
@@ -244,6 +251,10 @@ async function quietWait(control: NonNullable<typeof OrionControl>, total: numbe
 
 async function runTask(control: NonNullable<typeof OrionControl>, task: string, opening: string): Promise<void> {
   set({ status: "working", task, step: 0 });
+  run++;
+  // A new task starts clean: of earlier tasks only what was asked and how it ended is kept, never their steps,
+  // so an old image or an old plan is not carried into this one.
+  history = history.filter((entry) => entry.action.startsWith(ENDED)).slice(-6);
   record(`Nueva instrucción de la persona: ${task}`, "Empiezo a trabajar en ella");
 
   const settings = await loadSettings();
@@ -274,7 +285,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
       set({ status: "working", step });
       // Just long enough for the screen to stop moving and the drawn finger to fade; real waits are the model's own.
-      await control.settle(300, 1500);
+      await control.settle(250, 900);
       const screen = await control.getScreen(true);
       const said = corrections.length;
       const scale = shotScale(screen);
@@ -368,7 +379,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
   } finally {
     if (stopRequested) log("note", "Tarea detenida.");
     control.setWorking?.(false);
-    record(`Fin de la instrucción: ${task}`, outcome === "done" ? "Completada" : outcome === "stopped" ? "Detenida por la persona" : outcome === "error" ? "Interrumpida por un error" : "Límite de pasos");
+    record(`${ENDED}: ${task}`, outcome === "done" ? "Completada" : outcome === "stopped" ? "Detenida por la persona" : outcome === "error" ? "Interrumpida por un error" : "Límite de pasos");
     // Lets the last spoken line finish before the session closes.
     if (voice) {
       await control.sleep(4000);
