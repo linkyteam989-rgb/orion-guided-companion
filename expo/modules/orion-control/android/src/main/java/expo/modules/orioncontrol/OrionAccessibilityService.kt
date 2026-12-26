@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 // Orión's eyes and hands: reads what is on screen and acts on it the way a person would.
@@ -39,6 +40,13 @@ class OrionAccessibilityService : AccessibilityService() {
   @Volatile
   private var lastNodes: List<AccessibilityNodeInfo> = emptyList()
 
+  private val overlay by lazy { OrionOverlay(this) }
+
+  /** Shows or hides the glowing frame that tells the person Orión is working. */
+  fun setWorking(on: Boolean) {
+    if (on) overlay.show() else overlay.hide()
+  }
+
   override fun onServiceConnected() {
     super.onServiceConnected()
     instance = this
@@ -46,6 +54,7 @@ class OrionAccessibilityService : AccessibilityService() {
   }
 
   override fun onUnbind(intent: Intent?): Boolean {
+    overlay.hide()
     instance = null
     OrionHub.send("onServiceState", mapOf("enabled" to false))
     return super.onUnbind(intent)
@@ -97,6 +106,7 @@ class OrionAccessibilityService : AccessibilityService() {
 
     return mapOf(
       "app" to (root?.packageName?.toString() ?: ""),
+      "own" to (root?.packageName?.toString() == packageName),
       "width" to width,
       "height" to height,
       "keyboardVisible" to keyboard,
@@ -163,7 +173,7 @@ class OrionAccessibilityService : AccessibilityService() {
     return false
   }
 
-  suspend fun screenshot(maxWidth: Int): String? {
+  suspend fun screenshot(maxSide: Int): String? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
     return suspendCancellableCoroutine { continuation ->
       val callback = object : TakeScreenshotCallback {
@@ -176,9 +186,9 @@ class OrionAccessibilityService : AccessibilityService() {
               null
             } else {
               val soft = hardware.copy(Bitmap.Config.ARGB_8888, false)
-              val scale = maxWidth.toFloat() / soft.width.toFloat()
+              val scale = maxSide.toFloat() / maxOf(soft.width, soft.height).toFloat()
               val scaled = if (scale < 1f) {
-                Bitmap.createScaledBitmap(soft, maxWidth, (soft.height * scale).toInt(), true)
+                Bitmap.createScaledBitmap(soft, Math.round(soft.width * scale), Math.round(soft.height * scale), true)
               } else {
                 soft
               }
@@ -225,10 +235,18 @@ class OrionAccessibilityService : AccessibilityService() {
     var x = number(action, "x")
     var y = number(action, "y")
     if (node != null) {
+      // The middle of the part of the element that is really on screen, so the finger never lands outside it.
       val rect = Rect()
       node.getBoundsInScreen(rect)
-      x = rect.exactCenterX()
-      y = rect.exactCenterY()
+      val metrics = resources.displayMetrics
+      val visible = Rect(rect)
+      if (visible.intersect(0, 0, maxOf(metrics.widthPixels, rect.left + 1), maxOf(metrics.heightPixels, rect.top + 1)) && !visible.isEmpty) {
+        x = visible.exactCenterX()
+        y = visible.exactCenterY()
+      } else {
+        x = rect.exactCenterX()
+        y = rect.exactCenterY()
+      }
     }
     val text = action["text"] as? String
     val target = action["target"] as? String
@@ -236,12 +254,15 @@ class OrionAccessibilityService : AccessibilityService() {
 
     return when (type) {
       "tap" -> {
-        if (node != null && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        // A real finger touch first: many apps and games ignore the accessibility click yet answer that it worked.
+        if (x != null && y != null && gesture(x, y, x, y, 80)) {
+          ok("Toque hecho en (${x.toInt()}, ${y.toInt()})")
+        } else if (node != null && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
           ok("Toque hecho")
-        } else if (x != null && y != null) {
-          if (gesture(x, y, x, y, 60)) ok("Toque hecho") else fail("El sistema canceló el toque")
-        } else {
+        } else if (x == null || y == null) {
           fail("Falta indicar dónde tocar")
+        } else {
+          fail("El sistema canceló el toque")
         }
       }
       "long_press" -> {
@@ -258,9 +279,14 @@ class OrionAccessibilityService : AccessibilityService() {
       }
       "focus_field" -> {
         if (node != null && node.isEditable) {
-          node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-          node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-          ok("Campo abierto")
+          val touched = x != null && y != null && gesture(x, y, x, y, 80)
+          if (touched) delay(300)
+          node.refresh()
+          if (!touched || !node.isFocused) {
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+          }
+          ok("Campo tocado; comprueba que quedó enfocado")
         } else if (x != null && y != null) {
           if (gesture(x, y, x, y, 60)) ok("Toque hecho sobre el campo; comprueba que quedó enfocado") else fail("El sistema canceló el toque")
         } else {
@@ -370,6 +396,7 @@ class OrionAccessibilityService : AccessibilityService() {
           if (continuation.isActive) continuation.resume(false)
         }
       }
+      overlay.touch(x1, y1, x2, y2, duration)
       val accepted = dispatchGesture(description, callback, null)
       if (!accepted && continuation.isActive) continuation.resume(false)
     }

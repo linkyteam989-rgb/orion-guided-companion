@@ -21,6 +21,8 @@ class ServiceOffException : CodedException("ERR_ORION_SERVICE_OFF", "El control 
 
 class ImageSaveException : CodedException("ERR_ORION_IMAGE", "No se pudo guardar la imagen en la galería", null)
 
+private val REACTING = setOf("tap", "long_press", "swipe", "focus_field", "global", "open_app")
+
 // The bridge between the app's agent loop and Orión's Android services.
 class OrionControlModule : Module() {
   private val context
@@ -54,12 +56,25 @@ class OrionControlModule : Module() {
     AsyncFunction("getScreen") Coroutine { withScreenshot: Boolean ->
       val current = service
       val screen = HashMap<String, Any?>(current.readScreen())
-      screen["screenshot"] = if (withScreenshot) current.screenshot(720) else null
+      screen["screenshot"] = if (withScreenshot) current.screenshot(1440) else null
       screen
     }
 
+    // Acts, then watches a moment to report whether the screen answered: a touch that changes nothing did not land.
     AsyncFunction("perform") Coroutine { action: Map<String, Any?> ->
-      service.perform(action)
+      val current = service
+      val before = current.changeCount
+      val result = HashMap<String, Any?>(current.perform(action))
+      if (result["ok"] == true && REACTING.contains(action["type"] as? String ?: "")) {
+        val deadline = SystemClock.uptimeMillis() + 1500
+        while (current.changeCount == before && SystemClock.uptimeMillis() < deadline) delay(60)
+        result["changed"] = current.changeCount != before
+      }
+      result
+    }
+
+    Function("setWorking") { on: Boolean ->
+      OrionAccessibilityService.instance?.setWorking(on)
     }
 
     // Puts a generated image in the gallery as its newest picture, so a chat's album picker shows it first.

@@ -190,7 +190,11 @@ function Console() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
       <Backdrop />
-      <View style={{ paddingTop: insets.top + 8 }} className="flex-row items-center justify-between px-margin">
+      {/* The bar floats over the list, so the orb's light reaches the top of the screen instead of being cut by the list's edge. */}
+      <View
+        style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 1, paddingTop: insets.top + 8 }}
+        className="flex-row items-center justify-between px-margin"
+      >
         <Text style={{ fontFamily: DISPLAY, fontSize: 15, color: colors.accentText }}>Orión Infinity</Text>
         <View className="flex-row gap-stack">
           <IconButton symbol="clock.arrow.circlepath" android="history" label="Memoria" onPress={() => router.push("/memory")} />
@@ -210,7 +214,7 @@ function Console() {
           </Text>
         }
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ ...readable, paddingTop: 8, paddingBottom: 24, paddingHorizontal: 20 }}
+        contentContainerStyle={{ ...readable, paddingTop: insets.top + 68, paddingBottom: 24, paddingHorizontal: 20 }}
       />
 
       <View style={{ paddingBottom: insets.bottom + 12 }} className="px-inset pt-stack">

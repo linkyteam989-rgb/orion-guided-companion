@@ -41,3 +41,6 @@ use the editor.
 - Memory is per Builda user: the `remember_user` action saves a note to `user_memories` through `rememberUser`, and `recallMemory` adds them, grouped by person, to the task context and to `converse`. Tasks themselves are not saved. Why: Orión exists to interact with Builda users and must never forget who one is.
 - `generate_image` runs beside the step loop (`makeImage` in `agent.ts`): the server makes the image, the native `saveImage` puts it in the gallery, and the model sends it through the chat's album picker. Why: the person asking in chat must not wait on a blocked loop.
 - Access is the `allowed_emails` table checked by `is_authorized()`; every phone operation calls `requireAuthorized`.
+- Touches are real gestures (`dispatchGesture`) first, with the accessibility click only as fallback, and native `perform` reports `changed`. Why: many apps answer "clicked" without reacting, and the model must learn a touch did not land.
+- The model works in screenshot pixels: `expo/lib/orion/scale.ts` converts the screen before `agentStep` and the action after it. Why: one coordinate space for the picture and the element list.
+- `OrionOverlay` (accessibility overlay, never touchable or focusable) draws the working frame and the finger; the finger fades before the next screenshot.

@@ -10,6 +10,7 @@ import { agentStep, ApiError, converse, generateImage, prepareTask, rememberUser
 import { OrionControl, type ScreenState } from "@/modules/orion-control";
 
 import { describe, isWait, refusal, waitMs } from "./guard";
+import { shotScale, toReal, toShot } from "./scale";
 import { activeGateway, loadSettings, type GatewayChoice } from "./settings";
 
 export type LogKind = "step" | "wait" | "say" | "heard" | "note" | "error" | "done";
@@ -118,9 +119,10 @@ async function makeImage(control: NonNullable<typeof OrionControl>, prompt: stri
 }
 
 /** Blanks Orión's own control panel so she never taps her own Stop button. */
-function forModel(screen: ScreenState, ownPanel: boolean): ScreenState {
-  if (!ownPanel) return screen;
-  return { ...screen, app: "Orión Infinity (tu propio panel de control; abre la app que necesites con open_app)", nodes: [], screenshot: null, focusedNode: null };
+function forModel(full: ScreenState, ownPanel: boolean, scale: number): Omit<ScreenState, "own"> {
+  const { own: _own, ...screen } = full;
+  if (!ownPanel) return toShot(screen, scale);
+  return { ...toShot(screen, scale), app: "Orión Infinity (tu propio panel de control; abre la app que necesites con open_app)", nodes: [], screenshot: null, focusedNode: null };
 }
 
 async function askMicrophone(): Promise<boolean> {
@@ -256,6 +258,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
     log("note", "Sin permiso de micrófono: trabajo sin voz.");
   }
   if (opening) say(opening);
+  control.setWorking?.(true);
 
   let ownPackage = "";
   try {
@@ -273,9 +276,10 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       await control.settle(400, 2500);
       const screen = await control.getScreen(true);
       const said = corrections.length;
+      const scale = shotScale(screen);
       const decision = await agentStep({
         task,
-        screen: forModel(screen, screen.app === ownPackage),
+        screen: forModel(screen, screen.own ?? (ownPackage !== "" && screen.app === ownPackage), scale),
         history: history.slice(-12),
         corrections,
         context,
@@ -290,7 +294,8 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       }
       if (decision.say) say(decision.say);
 
-      const { action } = decision;
+      // The model answers in screenshot pixels; from here on the action is in real screen pixels.
+      const action = toReal(decision.action, scale);
       const label = describe(action);
       if (action.type === "done") {
         outcome = "done";
@@ -341,8 +346,16 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
         continue;
       }
       const result = await control.perform({ ...action });
-      log(result.ok ? "step" : "error", label, result.ok ? decision.observation : result.message);
-      record(label, result.ok ? `${result.message}. Esperaba: ${decision.expected}` : `Falló. ${result.message}`);
+      const still = result.ok && result.changed === false;
+      log(result.ok ? "step" : "error", label, still ? "La pantalla no reaccionó a esta acción." : result.ok ? decision.observation : result.message);
+      record(
+        label,
+        !result.ok
+          ? `Falló. ${result.message}`
+          : still
+            ? `${result.message}, pero la pantalla NO cambió: seguramente no surtió efecto. Compruébalo en la captura y, si todo sigue igual, no la repitas: usa otro elemento, otro punto u otro camino. Esperabas: ${decision.expected}`
+            : `${result.message}. Esperaba: ${decision.expected}`,
+      );
     }
     if (stopRequested) outcome = "stopped";
     else if (outcome === "limit") log("note", `Llegué al límite de ${settings.maxSteps} pasos y me detuve.`);
@@ -353,6 +366,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
     control.speak(closing);
   } finally {
     if (stopRequested) log("note", "Tarea detenida.");
+    control.setWorking?.(false);
     record(`Fin de la instrucción: ${task}`, outcome === "done" ? "Completada" : outcome === "stopped" ? "Detenida por la persona" : outcome === "error" ? "Interrumpida por un error" : "Límite de pasos");
     // Lets the last spoken line finish before the session closes.
     if (voice) {

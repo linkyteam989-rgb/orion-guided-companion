@@ -14,6 +14,8 @@ export interface ScreenNode {
 
 export interface ScreenState {
   app: string;
+  /** True when the screen in front is Orión's own app. */
+  own?: boolean;
   width: number;
   height: number;
   keyboardVisible: boolean;
@@ -25,6 +27,8 @@ export interface ScreenState {
 export interface ActionResult {
   ok: boolean;
   message: string;
+  /** Whether the screen reacted after a touch; absent for actions that are not touches. */
+  changed?: boolean;
 }
 
 export interface Subscription {
@@ -38,6 +42,8 @@ export interface OrionControlModule {
   perform(action: Record<string, unknown>): Promise<ActionResult>;
   /** Saves a base64 JPEG to the phone gallery as its newest picture. */
   saveImage(base64: string): Promise<string>;
+  /** Shows or hides the glowing frame around the screen while Orión works. */
+  setWorking?(on: boolean): void;
   sleep(ms: number): Promise<void>;
   waitForChange(timeoutMs: number, text: string | null): Promise<boolean>;
   settle(quietMs: number, maxMs: number): Promise<void>;

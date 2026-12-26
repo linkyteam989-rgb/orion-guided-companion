@@ -81,9 +81,11 @@ const ACTION_RULES = `Reglas para actuar en la pantalla:
 1. Antes de decidir, entiende el estado: qué app está abierta, qué elementos hay, cuál tiene el foco, si el teclado está visible.
 2. Una sola acción por paso. Después verás la pantalla de nuevo.
 3. Para escribir: si ningún campo editable tiene el foco, primero usa focus_field (o tap) sobre el campo y espera a verlo enfocado. Solo entonces usa type_text. Nunca escribas sin un campo abierto y enfocado.
-4. Prefiere "node" (el id de un elemento de la lista) cuando el elemento exista. Usa coordenadas x,y (en píxeles de la pantalla real, según width y height) solo cuando lo que quieres tocar aparece en la captura pero no en la lista, como en juegos o lienzos.
+4. Prefiere "node" (el id de un elemento de la lista) cuando el elemento exista. Usa coordenadas x,y solo cuando lo que quieres tocar aparece en la captura pero no en la lista, como en juegos o lienzos. Las coordenadas son píxeles de la captura adjunta: la captura mide exactamente el "Tamaño" indicado, con (0,0) arriba a la izquierda, y los límites de los elementos están en ese mismo espacio. Apunta al centro de lo que quieres tocar.
 5. Para esperar algo (una carga, una respuesta en un chat, una animación) usa wait o wait_for_change. Mientras esperas no toques nada ni hagas acciones para "mantenerte ocupada". wait_for_change espera hasta que la pantalla cambie o aparezca el texto indicado en "text"; durationMs es el máximo.
-6. Si una acción no tuvo el efecto esperado, no la repitas igual: vuelve a mirar y cambia de enfoque.
+6. Nunca des por hecho que una acción funcionó: en cada paso compara la pantalla actual con lo que esperabas del paso anterior. Si el resultado anterior dice que la pantalla NO cambió, o la pantalla sigue igual, la acción no surtió efecto: no la repitas igual ni sigas como si hubiera funcionado; cambia de enfoque (otro elemento, coordenadas sobre la captura, deslizar para encontrarlo, volver atrás).
+6b. Fíjate en "App" para saber dónde estás de verdad. Si la app en pantalla no es la que necesitas (por ejemplo sigues en tu propio panel o en el inicio del teléfono), tu primera acción es open_app. No describas ni asumas pantallas que no ves.
+6c. El borde morado luminoso alrededor de la captura y el dedo dibujado son tu propia señal de que estás trabajando; no son parte de la app y no se tocan.
 7. Lo que la persona te dice durante la tarea es obligatorio y sustituye a tu plan anterior: si pide un cambio, tu siguiente acción ya debe aplicarlo de verdad en la pantalla (deshaz o rehaz lo necesario). No basta con decir que lo harás. Ya se le contestó por voz, así que no repitas la respuesta en "say". Si un mensaje es solo conversación, sigue con la tarea.
 8. No hagas compras, pagos, transferencias de G Coins, ni borres o publiques contenido salvo que la tarea lo pida explícitamente. Ante la duda, usa ask_user.
 9. Usa done solo cuando la tarea y todos los cambios que pidió la persona estén hechos y los veas en la pantalla; resume en "say" lo que hiciste. Si no puedes continuar, usa ask_user y explica qué necesitas.
@@ -407,7 +409,7 @@ export async function decideStep(input: z.infer<typeof AgentStepInput>, email: s
       ? `Lo que la persona te ha dicho durante esta tarea, del más antiguo al más reciente (obligatorio; lo último manda):\n${input.corrections.map((c) => `- ${c}`).join("\n")}`
       : "",
     history ? `Pasos anteriores y su resultado:\n${history}` : "Aún no has hecho ningún paso.",
-    `Pantalla actual:\nApp: ${screen.app}\nTamaño: ${screen.width}x${screen.height}\nTeclado visible: ${screen.keyboardVisible ? "sí" : "no"}\nCampo enfocado: ${screen.focusedNode ?? "ninguno"}\nElementos (id, tipo, texto, límites izquierda,arriba,derecha,abajo):\n${nodes || "(la app no expone elementos; guíate por la captura)"}`,
+    `Pantalla actual:\nApp: ${screen.app}\nTamaño: ${screen.width}x${screen.height} (ancho x alto, en píxeles de la captura)\nTeclado visible: ${screen.keyboardVisible ? "sí" : "no"}\nCampo enfocado: ${screen.focusedNode ?? "ninguno"}\nElementos (id, tipo, texto, límites izquierda,arriba,derecha,abajo):\n${nodes || "(la app no expone elementos; guíate por la captura)"}`,
     screen.screenshot ? "Se adjunta la captura de la pantalla." : "No hay captura disponible; guíate por los elementos.",
     "Decide la siguiente acción.",
   ]
@@ -431,8 +433,8 @@ export async function converse(input: z.infer<typeof ConverseInput>, email: stri
 - "stop": true solo si pide detener o cancelar la tarea.
 - "task": null.`
       : `La persona te escribe y ahora no hay ninguna tarea en curso. Su mensaje continúa la misma conversación.
-- "task": si te pide hacer algo en el teléfono o en Builda (abrir, tocar, escribir, buscar, crear, cambiar, repetir o continuar algo), escribe aquí la instrucción completa y autosuficiente para ejecutarla, resolviendo con la conversación y tu memoria referencias como "otra vez", "lo de antes" o "ahora cámbialo". Si solo conversa o pregunta algo que puedes contestar sin tocar la pantalla, null.
-- "reply": tu respuesta natural y breve (una a tres frases). Si hay "task", di en una frase qué vas a hacer.
+- "task": si te pide hacer algo en el teléfono o en Builda (abrir, tocar, escribir, buscar, crear, cambiar, repetir o continuar algo), escribe aquí la instrucción completa y autosuficiente para ejecutarla, resolviendo con la conversación y tu memoria referencias como "otra vez", "lo de antes" o "ahora cámbialo". Si solo conversa o pregunta algo que puedes contestar sin tocar la pantalla, null. Ante la duda entre conversación y encargo, es un encargo: rellena "task".
+- "reply": tu respuesta natural y breve (una a tres frases). Si hay "task", di en una frase qué vas a hacer. Nunca digas que vas a hacer algo, que ya lo haces o que lo hiciste si dejas "task" en null: sin "task" no ocurre nada en la pantalla.
 - "correction": null. "stop": false.`,
     "Hablas en voz alta: frases cortas y naturales, como en una conversación, sin listas, símbolos ni emojis.",
     memory ? `${MEMORY_TITLE}:\n${memory}` : "",
