@@ -9,7 +9,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import { agentStep, ApiError, converse, generateImage, prepareTask, rememberUser } from "@/lib/api.gen";
 import { OrionControl, type ScreenState } from "@/modules/orion-control";
 
-import { describe, isWait, refusal, waitMs } from "./guard";
+import { describe, isWait, landed, refusal, waitMs } from "./guard";
 import { shotScale, toReal, toShot } from "./scale";
 import { activeGateway, loadSettings, type GatewayChoice } from "./settings";
 
@@ -282,11 +282,24 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
   let closing = "";
   try {
     const { context } = await prepareTask({ task });
+    let pending: { label: string; still: boolean } | null = null;
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
       set({ status: "working", step });
       // Just long enough for the screen to stop moving and the drawn finger to fade; real waits are the model's own.
       await control.settle(140, 600);
       const screen = await control.getScreen(true);
+      // The log only keeps what the screen confirms: the new capture is compared with the one the action was decided on.
+      if (pending) {
+        const seen = landed(screen.moved);
+        const last = history[history.length - 1];
+        if (seen === false) {
+          log("error", `Sin efecto: ${pending.label}`, "Comprobado en la captura: la pantalla quedó igual que antes de la acción.");
+          if (last) history = [...history.slice(0, -1), { action: last.action, result: "COMPROBADO EN LA CAPTURA: la pantalla quedó idéntica, esta acción NO tuvo ningún efecto. No la des por hecha ni la repitas igual: usa otro elemento, otro punto u otro camino." }];
+        } else if (seen === true && pending.still && last) {
+          history = [...history.slice(0, -1), { action: last.action, result: "La pantalla sí cambió después de la acción. Comprueba en la captura si es lo que esperabas." }];
+        }
+        pending = null;
+      }
       const said = corrections.length;
       const scale = shotScale(screen);
       const decision = await agentStep({
@@ -359,6 +372,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       }
       const result = await control.perform({ ...action });
       const still = result.ok && result.changed === false;
+      if (result.ok && action.type !== "copy_text" && action.type !== "copy_selection") pending = { label, still };
       log(result.ok ? "step" : "error", label, still ? "La pantalla no reaccionó a esta acción." : result.ok ? decision.observation : result.message);
       record(
         label,

@@ -22,6 +22,8 @@ export interface ScreenState {
   focusedNode: number | null;
   nodes: ScreenNode[];
   screenshot: string | null;
+  /** Sampled points (of 6144) that differ from the previous screenshot; null when there was none to compare. */
+  moved?: number | null;
 }
 
 export interface ActionResult {

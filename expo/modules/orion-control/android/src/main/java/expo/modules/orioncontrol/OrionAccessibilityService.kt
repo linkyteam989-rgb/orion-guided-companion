@@ -173,7 +173,39 @@ class OrionAccessibilityService : AccessibilityService() {
     return false
   }
 
+  // How many sampled points differ from the previous screenshot; null when there is nothing to compare with.
+  // The outer margin is left out: the working frame and the status bar clock move on their own.
+  var lastMoved: Int? = null
+  private var signature: IntArray? = null
+  private var signatureShape = 0L
+
+  private fun compare(bitmap: Bitmap): Int? {
+    val cols = 64
+    val rows = 96
+    val next = IntArray(cols * rows)
+    val left = bitmap.width * 0.05f
+    val top = bitmap.height * 0.05f
+    val w = bitmap.width * 0.9f
+    val h = bitmap.height * 0.9f
+    for (r in 0 until rows) {
+      for (c in 0 until cols) {
+        val p = bitmap.getPixel((left + w * (c + 0.5f) / cols).toInt(), (top + h * (r + 0.5f) / rows).toInt())
+        next[r * cols + c] = (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 6 + (p and 0xFF)) / 10
+      }
+    }
+    val shape = bitmap.width.toLong() * 100000L + bitmap.height
+    val previous = signature
+    val same = shape == signatureShape
+    signature = next
+    signatureShape = shape
+    if (previous == null || !same) return null
+    var moved = 0
+    for (i in next.indices) if (Math.abs(next[i] - previous[i]) > 14) moved++
+    return moved
+  }
+
   suspend fun screenshot(maxSide: Int): String? {
+    lastMoved = null
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
     return suspendCancellableCoroutine { continuation ->
       val callback = object : TakeScreenshotCallback {
@@ -192,6 +224,7 @@ class OrionAccessibilityService : AccessibilityService() {
               } else {
                 soft
               }
+              lastMoved = compare(scaled)
               val stream = ByteArrayOutputStream()
               scaled.compress(Bitmap.CompressFormat.JPEG, 60, stream)
               Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)

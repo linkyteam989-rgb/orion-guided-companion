@@ -1,6 +1,6 @@
 import { describe as suite, expect, test } from "bun:test";
 
-import { isWait, refusal, waitMs, type AgentAction, type ScreenFacts } from "./guard";
+import { isWait, landed, refusal, waitMs, type AgentAction, type ScreenFacts } from "./guard";
 
 const action = (patch: Partial<AgentAction>): AgentAction => ({
   type: "tap",
@@ -61,4 +61,11 @@ suite("tocar", () => {
     expect(refusal(action({ type: "tap", x: 5000, y: 10 }), screen())).not.toBeNull();
     expect(refusal(action({ type: "tap", x: 500, y: 900 }), screen())).toBeNull();
   });
+});
+
+test("an action counts as real only when the next capture differs", () => {
+  expect(landed(0)).toBe(false);
+  expect(landed(2)).toBe(false);
+  expect(landed(40)).toBe(true);
+  expect(landed(null)).toBe(null);
 });

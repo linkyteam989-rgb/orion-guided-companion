@@ -105,3 +105,12 @@ export function describe(action: AgentAction): string {
       return "Acción desconocida";
   }
 }
+
+// A blinking cursor moves a point or two; anything a touch really does moves more.
+const STILL_POINTS = 3;
+
+/** Whether the screenshot taken after an action shows the screen answered it. Null when it cannot be told. */
+export function landed(moved: number | null | undefined): boolean | null {
+  if (typeof moved !== "number") return null;
+  return moved > STILL_POINTS;
+}

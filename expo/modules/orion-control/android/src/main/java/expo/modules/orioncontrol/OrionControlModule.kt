@@ -57,6 +57,7 @@ class OrionControlModule : Module() {
       val current = service
       val screen = HashMap<String, Any?>(current.readScreen())
       screen["screenshot"] = if (withScreenshot) current.screenshot(1440) else null
+      screen["moved"] = if (withScreenshot) current.lastMoved else null
       screen
     }
 
