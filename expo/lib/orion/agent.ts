@@ -335,7 +335,19 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
         record("Pregunté a la persona", stopRequested ? "Sin respuesta" : `Respondió: ${corrections[corrections.length - 1] ?? ""}`);
         continue;
       }
-      const refused = refusal(action, screen);
+      // Opening a listed field and writing in it are one step: the field is opened, the screen is read again, and
+      // the usual checks then run on that fresh screen, so nothing is typed unless the field really took focus.
+      let typing = action;
+      let facts = screen;
+      if (action.type === "type_text" && action.node !== null && screen.focusedNode !== action.node && !refusal({ ...action, type: "focus_field" }, screen)) {
+        const opened = await control.perform({ ...action, type: "focus_field", text: null });
+        if (opened.ok) {
+          await control.settle(100, 600);
+          facts = await control.getScreen(false);
+          typing = { ...action, node: null, x: null, y: null };
+        }
+      }
+      const refused = refusal(typing, facts);
       if (refused) {
         log("error", label, refused);
         record(label, `No ejecutada. ${refused}`);
@@ -370,7 +382,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
         record(label, await quietWait(control, waitMs(action), action.text, action.type !== "wait"));
         continue;
       }
-      const result = await control.perform({ ...action });
+      const result = await control.perform({ ...typing });
       const still = result.ok && result.changed === false;
       if (result.ok && action.type !== "copy_text" && action.type !== "copy_selection") pending = { label, still };
       log(result.ok ? "step" : "error", label, still ? "La pantalla no reaccionó a esta acción." : result.ok ? decision.observation : result.message);

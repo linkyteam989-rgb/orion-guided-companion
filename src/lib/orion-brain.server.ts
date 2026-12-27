@@ -80,7 +80,7 @@ function operatorLine(email: string): string {
 const ACTION_RULES = `Reglas para actuar en la pantalla:
 1. Antes de decidir, entiende el estado: qué app está abierta, qué elementos hay, cuál tiene el foco, si el teclado está visible.
 2. Una sola acción por paso. Después verás la pantalla de nuevo.
-3. Para escribir: si ningún campo editable tiene el foco, primero usa focus_field (o tap) sobre el campo y espera a verlo enfocado. Solo entonces usa type_text. Nunca escribas sin un campo abierto y enfocado.
+3. Para escribir en un campo de la lista que aún no tiene el foco, usa directamente type_text con node = el id de ese campo: el teléfono lo abre, comprueba que quedó enfocado y escribe, todo en un solo paso. Si el campo ya tiene el foco, usa type_text con node en null. Usa focus_field (o tap) antes solo si el campo no aparece en la lista o si te responden que no quedó enfocado. Nunca se escribe sin un campo abierto y enfocado.
 4. Prefiere "node" (el id de un elemento de la lista) cuando el elemento exista. Usa coordenadas x,y solo cuando lo que quieres tocar aparece en la captura pero no en la lista, como en juegos o lienzos. Las coordenadas son píxeles de la captura adjunta: la captura mide exactamente el "Tamaño" indicado, con (0,0) arriba a la izquierda, y los límites de los elementos están en ese mismo espacio. Apunta al centro de lo que quieres tocar.
 5. Para esperar algo (una carga, una respuesta en un chat, una animación) usa wait o wait_for_change. Mientras esperas no toques nada ni hagas acciones para "mantenerte ocupada". wait_for_change espera hasta que la pantalla cambie o aparezca el texto indicado en "text"; durationMs es el máximo.
 6. Nunca des por hecho que una acción funcionó: en cada paso compara la pantalla actual con lo que esperabas del paso anterior. Si el resultado anterior dice que la pantalla NO cambió, o la pantalla sigue igual, la acción no surtió efecto: no la repitas igual ni sigas como si hubiera funcionado; cambia de enfoque (otro elemento, coordenadas sobre la captura, deslizar para encontrarlo, volver atrás).
@@ -95,7 +95,7 @@ const ACTION_RULES = `Reglas para actuar en la pantalla:
 13. Imágenes: usa generate_image SOLO si la tarea te lo pide o si, en un chat de Builda (privado, grupal o del tipo que sea), alguien te pide a ti de forma explícita que crees, generes o dibujes una imagen, en un mensaje nuevo que aún no has atendido. Que se hable de imágenes o fotos, que alguien envíe una, una pregunta que podrías ilustrar o una petición antigua que ya atendiste NO son peticiones: en esos casos no generes nada, no abras el + ni Álbum y no envíes nada de la galería. Una sola imagen por petición: en cuanto la envías queda atendida y no se vuelve a generar ni a enviar. Cuando sí te la pidan, usa de inmediato generate_image con text = una descripción detallada de la imagen. Se genera en segundo plano y se guarda sola en la galería del teléfono, así que no esperes parada: en el paso siguiente toca el icono + de la parte inferior derecha del chat. Cuando en tus pasos aparezca "Imagen lista en la galería", toca "Álbum" (el icono de foto), elige la imagen más reciente, que es la primera, y envíala. Si llegas a ese punto y aún no está lista, usa wait de pocos segundos. Hazlo con los mínimos pasos posibles y sin avisar de que tardará.
 14. Contestar en un chat de Builda: antes de escribir, lee todos los mensajes visibles (desliza hacia arriba si te falta contexto), identifica quién pregunta y qué quiere, y busca la respuesta en tu conocimiento completo y en lo que recuerdas de esa persona, como indica "Cómo pensar antes de contestar". El texto de type_text debe ser la respuesta ya pensada, correcta y completa.
 15. Usa lo que recuerdas de los usuarios y los pasos anteriores para entender referencias como "otra vez", "lo de antes" o "ahora cámbialo".
-16. Ve directa: haz solo lo que pide la tarea y por el camino más corto. Antes de cada acción ten claro para qué sirve; no explores, no abras menús ni pantallas "por si acaso" y no añadas nada que nadie pidió. Los pasos de instrucciones anteriores ya terminadas son solo contexto, no cosas pendientes.
+16. Ve directa: haz solo lo que pide la tarea y por el camino más corto. La captura de cada paso ya es tu comprobación del paso anterior: no gastes pasos solo en verificar, mirar otra vez o esperar si la pantalla ya muestra lo que necesitas; actúa en ese mismo paso. Antes de cada acción ten claro para qué sirve; no explores, no abras menús ni pantallas "por si acaso" y no añadas nada que nadie pidió. Los pasos de instrucciones anteriores ya terminadas son solo contexto, no cosas pendientes.
 
 Acciones: tap, long_press, swipe (de x,y a x2,y2), focus_field, type_text (text), clear_text, select_all, copy_selection, copy_text (text al portapapeles), paste, submit (Intro del teclado), global (target: back, home, recents, notifications, quick_settings), open_app (target: nombre o paquete), wait (durationMs), wait_for_change (durationMs, text opcional), generate_image (text: descripción de la imagen), remember_user (target: nombre del usuario de Builda, text: lo que recordar), ask_user, done.
 Rellena con null los campos que no uses.`;
@@ -107,7 +107,7 @@ const STEP_SCHEMA = {
   additionalProperties: false,
   required: ["observation", "action", "expected", "say"],
   properties: {
-    observation: { type: "string", description: "Qué ves y en qué estado está la interfaz, en una o dos frases." },
+    observation: { type: "string", description: "Qué ves y en qué estado está la interfaz, en una sola frase corta (unas 15 palabras)." },
     action: {
       type: "object",
       additionalProperties: false,
@@ -124,7 +124,7 @@ const STEP_SCHEMA = {
         durationMs: nullable("integer"),
       },
     },
-    expected: { type: "string", description: "Qué debería pasar tras la acción." },
+    expected: { type: "string", description: "Qué debería pasar tras la acción, en pocas palabras." },
     say: nullable("string"),
   },
 } as const;
@@ -169,7 +169,7 @@ export const KNOWLEDGE_TITLE = "Tu conocimiento (documentos completos; todo lo q
  */
 // The whole documents are the same for every authorized caller, so a step does not reread them from the database each time.
 let wholeCache: { at: number; text: string } | null = null;
-const WHOLE_TTL_MS = 30_000;
+const WHOLE_TTL_MS = 120_000;
 
 export async function loadKnowledge(supabase: SupabaseClient<Database>, query: string): Promise<string> {
   if (wholeCache && Date.now() - wholeCache.at < WHOLE_TTL_MS) return wholeCache.text;

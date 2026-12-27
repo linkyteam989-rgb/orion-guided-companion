@@ -44,3 +44,4 @@ use the editor.
 - Touches are real gestures (`dispatchGesture`) first, with the accessibility click only as fallback, and native `perform` reports `changed`. Why: many apps answer "clicked" without reacting, and the model must learn a touch did not land.
 - The model works in screenshot pixels: `expo/lib/orion/scale.ts` converts the screen before `agentStep` and the action after it. Why: one coordinate space for the picture and the element list.
 - `OrionOverlay` (accessibility overlay, never touchable or focusable) draws the working frame and the finger; the finger fades before the next screenshot.
+- `type_text` with a `node` that is not focused opens the field first in `agent.ts` (focus, re-read the screen, then `refusal()` on the fresh screen). Why: one model call per written message instead of two.
