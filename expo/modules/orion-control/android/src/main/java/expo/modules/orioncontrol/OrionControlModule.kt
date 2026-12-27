@@ -66,8 +66,8 @@ class OrionControlModule : Module() {
       val before = current.changeCount
       val result = HashMap<String, Any?>(current.perform(action))
       if (result["ok"] == true && REACTING.contains(action["type"] as? String ?: "")) {
-        val deadline = SystemClock.uptimeMillis() + 1500
-        while (current.changeCount == before && SystemClock.uptimeMillis() < deadline) delay(30)
+        val deadline = SystemClock.uptimeMillis() + 1000
+        while (current.changeCount == before && SystemClock.uptimeMillis() < deadline) delay(15)
         result["changed"] = current.changeCount != before
       }
       result
@@ -116,7 +116,7 @@ class OrionControlModule : Module() {
       val deadline = SystemClock.uptimeMillis() + timeoutMs.toLong().coerceIn(250, 120000)
       var changed = false
       while (SystemClock.uptimeMillis() < deadline) {
-        delay(250)
+        delay(100)
         val live = OrionAccessibilityService.instance ?: break
         changed = if (text.isNullOrEmpty()) live.changeCount != startCount else live.screenContains(text)
         if (changed) break
@@ -130,7 +130,7 @@ class OrionControlModule : Module() {
       while (SystemClock.uptimeMillis() < deadline) {
         val live = OrionAccessibilityService.instance ?: break
         if (SystemClock.uptimeMillis() - live.lastChangeAt >= quietMs) break
-        delay(40)
+        delay(15)
       }
     }
 

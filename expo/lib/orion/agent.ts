@@ -285,7 +285,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
       set({ status: "working", step });
       // Just long enough for the screen to stop moving and the drawn finger to fade; real waits are the model's own.
-      await control.settle(250, 900);
+      await control.settle(140, 600);
       const screen = await control.getScreen(true);
       const said = corrections.length;
       const scale = shotScale(screen);

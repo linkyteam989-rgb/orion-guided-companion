@@ -71,15 +71,15 @@ class OrionOverlay(private val service: AccessibilityService) {
 
   private class OverlayView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
-    private val edge = 26f * density
+    private val edge = 12f * density
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
-      strokeWidth = 3f * density
+      strokeWidth = 2f * density
       color = Color.WHITE
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8B5CF6") }
-    private val fingerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 44f * density }
+    private val fingerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 30f * density }
     private val origin = IntArray(2)
     private var sweep: SweepGradient? = null
     private val spin = Matrix()
@@ -91,8 +91,8 @@ class OrionOverlay(private val service: AccessibilityService) {
     private var press = 0f
     private var travel: ValueAnimator? = null
 
-    private val pulse = ValueAnimator.ofFloat(0.5f, 1f).apply {
-      duration = 1100
+    private val pulse = ValueAnimator.ofFloat(0.65f, 1f).apply {
+      duration = 2200
       repeatCount = ValueAnimator.INFINITE
       repeatMode = ValueAnimator.REVERSE
       interpolator = AccelerateDecelerateInterpolator()
@@ -102,9 +102,9 @@ class OrionOverlay(private val service: AccessibilityService) {
       }
     }
 
-    // The colours travel around the frame, so the edge is visibly alive while Orión works.
+    // The colours drift slowly around a thin frame: alive, but quiet enough not to distract.
     private val turn = ValueAnimator.ofFloat(0f, 360f).apply {
-      duration = 2600
+      duration = 6000
       repeatCount = ValueAnimator.INFINITE
       repeatMode = ValueAnimator.RESTART
       interpolator = LinearInterpolator()
@@ -150,9 +150,9 @@ class OrionOverlay(private val service: AccessibilityService) {
       val startY = y1 - origin[1]
       val endX = x2 - origin[0]
       val endY = y2 - origin[1]
-      val moving = duration.coerceAtLeast(160)
+      val moving = duration.coerceAtLeast(120)
       // The finger stays a moment after lifting and is gone well before the next look at the screen.
-      val fade = 200L
+      val fade = 90L
       travel = ValueAnimator.ofFloat(0f, 1f).apply {
         this.duration = moving + fade
         interpolator = LinearInterpolator()
@@ -182,18 +182,18 @@ class OrionOverlay(private val service: AccessibilityService) {
         edgePaint.strokeWidth = band
         for (i in 0 until bands) {
           val fall = 1f - i.toFloat() / bands
-          edgePaint.alpha = (glow * 235f * fall * fall).toInt()
+          edgePaint.alpha = (glow * 130f * fall * fall).toInt()
           val inset = band * (i + 0.5f)
           canvas.drawRect(inset, inset, w - inset, h - inset, edgePaint)
         }
       }
       if (fingerAlpha > 0.01f) {
-        val alpha = (fingerAlpha * 255).toInt()
-        dotPaint.alpha = (alpha * 0.45f).toInt()
+        val alpha = (fingerAlpha * 190).toInt()
+        dotPaint.alpha = (alpha * 0.3f).toInt()
         ringPaint.alpha = alpha
         fingerPaint.alpha = alpha
-        canvas.drawCircle(fingerX, fingerY, 14f * density, dotPaint)
-        canvas.drawCircle(fingerX, fingerY, (14f + 12f * press) * density, ringPaint)
+        canvas.drawCircle(fingerX, fingerY, 10f * density, dotPaint)
+        canvas.drawCircle(fingerX, fingerY, (10f + 7f * press) * density, ringPaint)
         val finger = "\uD83D\uDC46"
         val half = fingerPaint.measureText(finger) / 2f
         // The fingertip of the pointing hand rests on the touched point.

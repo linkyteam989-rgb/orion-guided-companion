@@ -280,7 +280,7 @@ class OrionAccessibilityService : AccessibilityService() {
       "focus_field" -> {
         if (node != null && node.isEditable) {
           val touched = x != null && y != null && gesture(x, y, x, y, 80)
-          if (touched) delay(300)
+          if (touched) delay(150)
           node.refresh()
           if (!touched || !node.isFocused) {
             node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
