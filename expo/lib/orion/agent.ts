@@ -286,7 +286,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
       set({ status: "working", step });
       // Just long enough for the screen to stop moving and the drawn finger to fade; real waits are the model's own.
-      await control.settle(140, 600);
+      await control.settle(100, 400);
       const screen = await control.getScreen(true);
       // The log only keeps what the screen confirms: the new capture is compared with the one the action was decided on.
       if (pending) {

@@ -25,6 +25,8 @@ private val REACTING = setOf("tap", "long_press", "swipe", "focus_field", "globa
 
 // The bridge between the app's agent loop and Orión's Android services.
 class OrionControlModule : Module() {
+  private var shotCount: Long? = null
+
   private val context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -55,6 +57,8 @@ class OrionControlModule : Module() {
 
     AsyncFunction("getScreen") Coroutine { withScreenshot: Boolean ->
       val current = service
+      // Remembered so a wait also notices what arrived while the model was still deciding on this capture.
+      if (withScreenshot) shotCount = current.changeCount
       val screen = HashMap<String, Any?>(current.readScreen())
       screen["screenshot"] = if (withScreenshot) current.screenshot(1440) else null
       screen["moved"] = if (withScreenshot) current.lastMoved else null
@@ -113,14 +117,14 @@ class OrionControlModule : Module() {
     // Waits, without touching anything, until the screen changes or shows the given text.
     AsyncFunction("waitForChange") Coroutine { timeoutMs: Int, text: String? ->
       val current = service
-      val startCount = current.changeCount
+      val startCount = shotCount ?: current.changeCount
       val deadline = SystemClock.uptimeMillis() + timeoutMs.toLong().coerceIn(250, 120000)
       var changed = false
       while (SystemClock.uptimeMillis() < deadline) {
-        delay(100)
         val live = OrionAccessibilityService.instance ?: break
         changed = if (text.isNullOrEmpty()) live.changeCount != startCount else live.screenContains(text)
         if (changed) break
+        delay(if (text.isNullOrEmpty()) 20 else 80)
       }
       changed
     }
