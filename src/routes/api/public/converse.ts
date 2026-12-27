@@ -12,8 +12,8 @@ export const Route = createFileRoute("/api/public/converse")({
         input: ConverseInput,
         output: ConverseOutput,
         handler: async ({ input, supabase, request }) => {
-          await requireAuthorized(supabase);
-          const [knowledge, memory] = await Promise.all([loadKnowledge(supabase, input.message), recallMemory(supabase)]);
+          // Checked together to save a round trip; nothing is answered until access has been confirmed.
+          const [, knowledge, memory] = await Promise.all([requireAuthorized(supabase), loadKnowledge(supabase, input.message), recallMemory(supabase)]);
           return ConverseOutput.parse(await converse(input, callerEmail(request), knowledge, memory));
         },
       }),

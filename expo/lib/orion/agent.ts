@@ -339,7 +339,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       // the usual checks then run on that fresh screen, so nothing is typed unless the field really took focus.
       let typing = action;
       let facts = screen;
-      if (action.type === "type_text" && action.node !== null && screen.focusedNode !== action.node && !refusal({ ...action, type: "focus_field" }, screen)) {
+      if ((action.type === "type_text" || action.type === "paste") && action.node !== null && screen.focusedNode !== action.node && !refusal({ ...action, type: "focus_field" }, screen)) {
         const opened = await control.perform({ ...action, type: "focus_field", text: null });
         if (opened.ok) {
           await control.settle(100, 600);
