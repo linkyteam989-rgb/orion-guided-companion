@@ -287,38 +287,15 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       set({ status: "working", step });
       // Just long enough for the screen to stop moving and the drawn finger to fade; real waits are the model's own.
       await control.settle(100, 400);
-      let screen = await control.getScreen(true);
+      const screen = await control.getScreen(true);
       // The log only keeps what the screen confirms: the new capture is compared with the one the action was decided on.
       if (pending) {
-        let seen = landed(screen.moved, sketch(screen) === pending.before);
+        const seen = landed(screen.moved, sketch(screen) === pending.before);
         const last = history[history.length - 1];
-        let retried = false;
+        // One look only, and no repeated touch: a second look and a retry cost seconds on every step that looked still.
         if (seen === false) {
-          // Some screens answer late: one more look before calling the action lost.
-          await control.waitForChange(700, null);
-          await control.settle(100, 400);
-          screen = await control.getScreen(true);
-          const later = landed(screen.moved, sketch(screen) === pending.before);
-          if (later !== false) seen = later;
-        }
-        if (seen === false && pending.action.type === "tap") {
-          // The screen is exactly as it was, so the same touch is given once more, firmer and by another route.
-          const second = await control.perform({ ...pending.action, firm: true });
-          if (second.ok) {
-            await control.settle(100, 600);
-            screen = await control.getScreen(true);
-            if (landed(screen.moved, sketch(screen) === pending.before) === true) {
-              seen = true;
-              retried = true;
-            }
-          }
-        }
-        if (retried) {
-          log("step", `Reintento: ${pending.label}`, "El primer toque no tuvo efecto; lo repetí y la pantalla reaccionó.");
-          if (last) history = [...history.slice(0, -1), { action: last.action, result: "El primer toque no hizo nada; se repitió de otra forma y la pantalla sí cambió. Comprueba en la captura si es lo que esperabas." }];
-        } else if (seen === false) {
-          log("error", `Sin efecto: ${pending.label}`, "Comprobado en la captura: la pantalla quedó igual que antes de la acción.");
-          if (last) history = [...history.slice(0, -1), { action: last.action, result: "COMPROBADO EN LA CAPTURA: la pantalla quedó idéntica, esta acción NO tuvo ningún efecto. No la des por hecha ni la repitas igual: usa otro elemento, otro punto u otro camino." }];
+          log("note", `Sin cambio visible: ${pending.label}`);
+          if (last) history = [...history.slice(0, -1), { action: last.action, result: "La captura se ve igual que antes de la acción: puede que no haya tenido efecto. Míralo en la captura; si no lo tuvo, usa otro elemento, otro punto u otro camino." }];
         } else if (seen === true && pending.still && last) {
           history = [...history.slice(0, -1), { action: last.action, result: "La pantalla sí cambió después de la acción. Comprueba en la captura si es lo que esperabas." }];
         }
