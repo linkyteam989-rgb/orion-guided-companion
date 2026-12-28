@@ -180,8 +180,8 @@ class OrionAccessibilityService : AccessibilityService() {
   private var signatureShape = 0L
 
   private fun compare(bitmap: Bitmap): Int? {
-    val cols = 64
-    val rows = 96
+    val cols = 128
+    val rows = 192
     val next = IntArray(cols * rows)
     val left = bitmap.width * 0.05f
     val top = bitmap.height * 0.05f
@@ -288,7 +288,11 @@ class OrionAccessibilityService : AccessibilityService() {
     return when (type) {
       "tap" -> {
         // A real finger touch first: many apps and games ignore the accessibility click yet answer that it worked.
-        if (x != null && y != null && gesture(x, y, x, y, 80)) {
+        // A repeat of a touch that did nothing goes the other way round: the element's own click, or a longer press.
+        val firm = action["firm"] == true
+        if (firm && node != null && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+          ok("Toque hecho")
+        } else if (x != null && y != null && gesture(x, y, x, y, if (firm) 180 else 80)) {
           ok("Toque hecho en (${x.toInt()}, ${y.toInt()})")
         } else if (node != null && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
           ok("Toque hecho")

@@ -1,6 +1,6 @@
 import { describe as suite, expect, test } from "bun:test";
 
-import { isWait, landed, refusal, waitMs, type AgentAction, type ScreenFacts } from "./guard";
+import { isWait, landed, sketch, refusal, waitMs, type AgentAction, type ScreenFacts } from "./guard";
 
 const action = (patch: Partial<AgentAction>): AgentAction => ({
   type: "tap",
@@ -65,7 +65,17 @@ suite("tocar", () => {
 
 test("an action counts as real only when the next capture differs", () => {
   expect(landed(0)).toBe(false);
-  expect(landed(2)).toBe(false);
+  expect(landed(8)).toBe(false);
   expect(landed(40)).toBe(true);
+  expect(landed(0, false)).toBe(true);
+  expect(landed(null, false)).toBe(true);
   expect(landed(null)).toBe(null);
+});
+
+test("a screen whose elements changed has another sketch", () => {
+  const node = { role: "button", text: "Me gusta", desc: "", bounds: [0, 0, 10, 10], focused: false, checked: false, enabled: true };
+  const base = { app: "builda", keyboardVisible: false, focusedNode: null, nodes: [node] };
+  expect(sketch(base)).toBe(sketch({ ...base, nodes: [{ ...node }] }));
+  expect(sketch(base)).not.toBe(sketch({ ...base, nodes: [{ ...node, checked: true }] }));
+  expect(sketch(base)).not.toBe(sketch({ ...base, keyboardVisible: true }));
 });

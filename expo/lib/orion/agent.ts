@@ -9,7 +9,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import { agentStep, ApiError, converse, generateImage, prepareTask, rememberUser } from "@/lib/api.gen";
 import { OrionControl, type ScreenState } from "@/modules/orion-control";
 
-import { describe, isWait, landed, refusal, waitMs } from "./guard";
+import { type AgentAction, describe, isWait, landed, refusal, sketch, waitMs } from "./guard";
 import { shotScale, toReal, toShot } from "./scale";
 import { activeGateway, loadSettings, type GatewayChoice } from "./settings";
 
@@ -282,17 +282,41 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
   let closing = "";
   try {
     const { context } = await prepareTask({ task });
-    let pending: { label: string; still: boolean } | null = null;
+    let pending: { label: string; still: boolean; action: AgentAction; before: string } | null = null;
     for (let step = 1; step <= settings.maxSteps && !stopRequested; step++) {
       set({ status: "working", step });
       // Just long enough for the screen to stop moving and the drawn finger to fade; real waits are the model's own.
       await control.settle(100, 400);
-      const screen = await control.getScreen(true);
+      let screen = await control.getScreen(true);
       // The log only keeps what the screen confirms: the new capture is compared with the one the action was decided on.
       if (pending) {
-        const seen = landed(screen.moved);
+        let seen = landed(screen.moved, sketch(screen) === pending.before);
         const last = history[history.length - 1];
+        let retried = false;
         if (seen === false) {
+          // Some screens answer late: one more look before calling the action lost.
+          await control.waitForChange(700, null);
+          await control.settle(100, 400);
+          screen = await control.getScreen(true);
+          const later = landed(screen.moved, sketch(screen) === pending.before);
+          if (later !== false) seen = later;
+        }
+        if (seen === false && pending.action.type === "tap") {
+          // The screen is exactly as it was, so the same touch is given once more, firmer and by another route.
+          const second = await control.perform({ ...pending.action, firm: true });
+          if (second.ok) {
+            await control.settle(100, 600);
+            screen = await control.getScreen(true);
+            if (landed(screen.moved, sketch(screen) === pending.before) === true) {
+              seen = true;
+              retried = true;
+            }
+          }
+        }
+        if (retried) {
+          log("step", `Reintento: ${pending.label}`, "El primer toque no tuvo efecto; lo repetí y la pantalla reaccionó.");
+          if (last) history = [...history.slice(0, -1), { action: last.action, result: "El primer toque no hizo nada; se repitió de otra forma y la pantalla sí cambió. Comprueba en la captura si es lo que esperabas." }];
+        } else if (seen === false) {
           log("error", `Sin efecto: ${pending.label}`, "Comprobado en la captura: la pantalla quedó igual que antes de la acción.");
           if (last) history = [...history.slice(0, -1), { action: last.action, result: "COMPROBADO EN LA CAPTURA: la pantalla quedó idéntica, esta acción NO tuvo ningún efecto. No la des por hecha ni la repitas igual: usa otro elemento, otro punto u otro camino." }];
         } else if (seen === true && pending.still && last) {
@@ -384,7 +408,7 @@ async function runTask(control: NonNullable<typeof OrionControl>, task: string, 
       }
       const result = await control.perform({ ...typing });
       const still = result.ok && result.changed === false;
-      if (result.ok && action.type !== "copy_text" && action.type !== "copy_selection") pending = { label, still };
+      if (result.ok && action.type !== "copy_text" && action.type !== "copy_selection") pending = { label, still, action: typing, before: sketch(screen) };
       log(result.ok ? "step" : "error", label, still ? "La pantalla no reaccionó a esta acción." : result.ok ? decision.observation : result.message);
       record(
         label,

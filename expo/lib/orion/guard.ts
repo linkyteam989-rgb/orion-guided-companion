@@ -106,11 +106,26 @@ export function describe(action: AgentAction): string {
   }
 }
 
-// A blinking cursor moves a point or two; anything a touch really does moves more.
-const STILL_POINTS = 3;
+// A blinking cursor moves a few points; anything a touch really does moves more.
+const STILL_POINTS = 8;
 
-/** Whether the screenshot taken after an action shows the screen answered it. Null when it cannot be told. */
-export function landed(moved: number | null | undefined): boolean | null {
+/**
+ * Whether the screen answered an action. It did when what the screen lists changed (`same` false) or the
+ * screenshot moved; it did not only when both stayed as they were. Null when it cannot be told.
+ */
+export function landed(moved: number | null | undefined, same = true): boolean | null {
+  if (!same) return true;
   if (typeof moved !== "number") return null;
   return moved > STILL_POINTS;
+}
+
+/** What a screen lists, as one string: two screens with the same sketch show the same elements in the same state. */
+export function sketch(screen: {
+  app: string;
+  keyboardVisible: boolean;
+  focusedNode: number | null;
+  nodes: { role: string; text: string; desc: string; bounds: number[]; focused: boolean; checked: boolean; enabled: boolean }[];
+}): string {
+  const nodes = screen.nodes.map((node) => [node.role, node.text, node.desc, node.bounds.join(","), node.focused, node.checked, node.enabled].join("~"));
+  return [screen.app, screen.keyboardVisible, screen.focusedNode, ...nodes].join("|");
 }

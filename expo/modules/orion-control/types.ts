@@ -22,7 +22,7 @@ export interface ScreenState {
   focusedNode: number | null;
   nodes: ScreenNode[];
   screenshot: string | null;
-  /** Sampled points (of 6144) that differ from the previous screenshot; null when there was none to compare. */
+  /** Sampled points (of 24576) that differ from the previous screenshot; null when there was none to compare. */
   moved?: number | null;
 }
 
