@@ -40,6 +40,9 @@ export interface Subscription {
 export interface OrionControlModule {
   isServiceEnabled(): boolean;
   openAccessibilitySettings(): void;
+  /** Missing in builds installed before it existed. */
+  serviceState?(): "on" | "stuck" | "off";
+  openAppSettings?(): void;
   getScreen(withScreenshot: boolean): Promise<ScreenState>;
   perform(action: Record<string, unknown>): Promise<ActionResult>;
   /** Saves a base64 JPEG to the phone gallery as its newest picture. */

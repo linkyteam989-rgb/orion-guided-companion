@@ -1,7 +1,9 @@
 package expo.modules.orioncontrol
 
 import android.content.ContentValues
+import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
@@ -48,6 +50,24 @@ class OrionControlModule : Module() {
 
     Function("isServiceEnabled") {
       OrionAccessibilityService.instance != null
+    }
+
+    // "stuck" is Android's stale switch: listed as on in Settings, but the system never bound the service
+    // (usual after reinstalling or force-stopping the app), so only turning it off and on again connects it.
+    Function("serviceState") {
+      if (OrionAccessibilityService.instance != null) {
+        "on"
+      } else {
+        val listed = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        val own = ComponentName(context, OrionAccessibilityService::class.java)
+        if (listed.split(':').any { ComponentName.unflattenFromString(it) == own }) "stuck" else "off"
+      }
+    }
+
+    Function("openAppSettings") {
+      val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
     }
 
     Function("openAccessibilitySettings") {

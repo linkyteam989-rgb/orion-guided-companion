@@ -219,7 +219,12 @@ export async function send(message: string): Promise<void> {
     return;
   }
   if (!control || !control.isServiceEnabled()) {
-    log("error", "Activa primero el control de pantalla de Orión para que pueda hacerlo.");
+    log(
+      "error",
+      control?.serviceState?.() === "stuck"
+        ? "Accesibilidad aparece activada pero Android no la conectó. Apágala y vuelve a encenderla en Accesibilidad."
+        : "Activa primero el control de pantalla de Orión para que pueda hacerlo.",
+    );
     set({ status: "idle", step: 0 });
     return;
   }

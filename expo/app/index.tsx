@@ -244,15 +244,32 @@ function Console() {
 
 function Setup() {
   const available = OrionControl !== null;
+  const read = () => OrionControl?.serviceState?.() ?? "off";
+  const [state, setState] = useState(read);
+  useEffect(() => {
+    const fromApp = AppState.addEventListener("change", () => setState(read()));
+    return () => fromApp.remove();
+  }, []);
+  const stuck = state === "stuck";
   return (
     <View className="mt-group w-full max-w-[420px] gap-item">
       <Text className="text-center text-[15px] leading-[20px] text-muted-foreground">
-        {available
-          ? "Para que Orión vea la pantalla y actúe en ella, actívala en Accesibilidad. Solo se hace una vez."
-          : "El control de pantalla solo funciona en la app instalada en un teléfono Android."}
+        {!available
+          ? "El control de pantalla solo funciona en la app instalada en un teléfono Android."
+          : stuck
+            ? "Accesibilidad aparece activada, pero Android no la conectó (pasa al reinstalar la app). Apágala y vuelve a encenderla en Accesibilidad."
+            : "Para que Orión vea la pantalla y actúe en ella, actívala en Accesibilidad. Solo se hace una vez."}
       </Text>
       {available ? (
         <GlassButton label="Abrir Accesibilidad" prominent fullWidth onPress={() => OrionControl?.openAccessibilitySettings()} />
+      ) : null}
+      {available && !stuck && OrionControl?.openAppSettings ? (
+        <>
+          <Text className="text-center text-[13px] leading-[18px] text-muted-foreground">
+            Si el interruptor sale bloqueado como "ajuste restringido", abre los ajustes de la app, toca los tres puntos de arriba y elige "Permitir ajustes restringidos".
+          </Text>
+          <GlassButton label="Ajustes de la app" fullWidth onPress={() => OrionControl?.openAppSettings?.()} />
+        </>
       ) : null}
     </View>
   );
