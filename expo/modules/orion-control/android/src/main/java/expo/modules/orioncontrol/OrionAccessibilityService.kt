@@ -61,7 +61,12 @@ class OrionAccessibilityService : AccessibilityService() {
   }
 
   override fun onDestroy() {
-    instance = null
+    // Android can destroy the service without unbinding it first; the app must still learn it is gone.
+    if (instance === this) {
+      overlay.hide()
+      instance = null
+      OrionHub.send("onServiceState", mapOf("enabled" to false))
+    }
     super.onDestroy()
   }
 

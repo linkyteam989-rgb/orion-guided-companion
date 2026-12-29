@@ -99,6 +99,10 @@ function explain(error: unknown): string {
     if (data && typeof data === "object" && "error" in data && typeof data.error === "string") return data.error;
     return "Orión no pudo pensar el siguiente paso.";
   }
+  // The accessibility service can be switched off or dropped by Android in the middle of a task.
+  if (error && typeof error === "object" && "code" in error && error.code === "ERR_ORION_SERVICE_OFF") {
+    return "Se desconectó el control de pantalla. Apágalo y vuelve a encenderlo en Accesibilidad.";
+  }
   return "No se pudo conectar con el servidor de Orión.";
 }
 
